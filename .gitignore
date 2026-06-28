@@ -21,6 +21,9 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 
+# local backup / scratch
+.backup/
+
 # playwright mcp artifacts
 .playwright-mcp/
 *.png
