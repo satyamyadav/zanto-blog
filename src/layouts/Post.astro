@@ -1,0 +1,36 @@
+---
+const { title, date, description } = Astro.props;
+const d = new Date(date).toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
+---
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+</head>
+<body>
+  <main class="wrap">
+    <a href="/" class="back">← all posts</a>
+    <article>
+      <h1>{title}</h1>
+      <p class="meta">{d} · Satyam</p>
+      <slot />
+    </article>
+  </main>
+  <style is:global>
+    :root { color-scheme: dark; }
+    body { background:#0f0f12; color:#e7e7ea; font:16px/1.7 ui-sans-serif,system-ui,sans-serif; margin:0; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 3rem 1.25rem 6rem; }
+    .back { color:#9b8cff; text-decoration:none; font-size:.9rem; }
+    h1 { font-size: 2rem; line-height:1.2; margin: 1.5rem 0 .5rem; }
+    .meta { color:#8a8a93; margin:0 0 2.5rem; }
+    article :is(h2,h3){ margin-top:2.5rem; }
+    article pre { background:#16161a; padding:1rem; border-radius:8px; overflow:auto; }
+    article code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    article :not(pre) > code { background:#16161a; padding:.1em .35em; border-radius:4px; }
+    a { color:#9b8cff; }
+    svg { max-width:100%; height:auto; }
+  </style>
+</body>
+</html>

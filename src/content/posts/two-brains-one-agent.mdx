@@ -1,0 +1,39 @@
+---
+title: "Same task, two brains: a local 14B vs Gemini Flash on the same governed agent"
+description: "What stays constant when you swap the model under a permission-gated local agent runtime."
+date: 2026-06-29
+tags: ["agents", "local-first", "rust", "zanto"]
+draft: false
+---
+
+import Embed from '../../components/Embed.astro';
+
+(post body goes here)
+
+## The shape of the experiment
+
+The runtime stays fixed; only the model behind it changes. Everything that
+governs the agent — the permission gate, the tool surface, the audit log —
+lives outside the model.
+
+```mermaid
+flowchart LR
+  U[User task] --> R[Governed runtime]
+  R -->|prompt| M{Model}
+  M -->|local| L[14B]
+  M -->|hosted| G[Gemini Flash]
+  R --> P[Permission gate]
+  P --> T[Tools]
+```
+
+## What stays constant
+
+- The permission gate fires the same way regardless of which brain proposed the action.
+- The tool surface is identical.
+- The audit trail records intent, not model internals.
+
+```rust
+fn main() {
+    println!("same runtime, two brains");
+}
+```

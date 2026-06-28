@@ -1,0 +1,33 @@
+---
+import { getCollection } from 'astro:content';
+const posts = (await getCollection('posts', ({ data }) => !data.draft))
+  .sort((a, b) => +b.data.date - +a.data.date);
+---
+<html lang="en">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>Satyam — writing</title></head>
+<body>
+  <main class="wrap">
+    <h1>Writing</h1>
+    <p class="tag">Local-first agents, generative UI, platform engineering.</p>
+    <ul class="list">
+      {posts.map(p => (
+        <li>
+          <a href={`/posts/${p.id}/`}>{p.data.title}</a>
+          <span>{new Date(p.data.date).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'})}</span>
+        </li>
+      ))}
+    </ul>
+  </main>
+  <style is:global>
+    body{background:#0f0f12;color:#e7e7ea;font:16px/1.7 ui-sans-serif,system-ui,sans-serif;margin:0;}
+    .wrap{max-width:720px;margin:0 auto;padding:4rem 1.25rem;}
+    h1{font-size:2rem;margin:0 0 .25rem;}
+    .tag{color:#8a8a93;margin:0 0 3rem;}
+    .list{list-style:none;padding:0;}
+    .list li{display:flex;justify-content:space-between;gap:1rem;padding:.9rem 0;border-bottom:1px solid #1d1d22;}
+    .list a{color:#e7e7ea;text-decoration:none;}
+    .list a:hover{color:#9b8cff;}
+    .list span{color:#6a6a73;font-size:.85rem;white-space:nowrap;}
+  </style>
+</body>
+</html>
