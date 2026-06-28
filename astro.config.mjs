@@ -2,11 +2,13 @@ import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import rehypeMermaid from 'rehype-mermaid';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   site: 'https://blog.zanto.xyz',
   output: 'static',
   integrations: [mdx(), sitemap()],
+  vite: { plugins: [tailwindcss()] },
   markdown: {
     rehypePlugins: [[rehypeMermaid, { strategy: 'inline-svg' }]],
     // Stop Shiki from highlighting ```mermaid fences so rehype-mermaid can
