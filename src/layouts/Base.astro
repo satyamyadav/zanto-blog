@@ -37,9 +37,9 @@ const canonical = new URL(Astro.url.pathname, Astro.site).toString();
     <link rel="preconnect" href="https://rsms.me/" />
     <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
   </head>
-  <body class="min-h-screen font-display antialiased">
+  <body class="flex min-h-screen flex-col font-display antialiased">
     <Header />
-    <main>
+    <main class="flex-1">
       <slot />
     </main>
     <Footer />
