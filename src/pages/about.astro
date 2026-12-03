@@ -1,0 +1,114 @@
+---
+import Base from "../layouts/Base.astro";
+import { getCollection } from "astro:content";
+import { SITE } from "../lib/site";
+
+const posts = (await getCollection("posts", ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+);
+const monthYear = (d: Date) =>
+  d.toLocaleDateString("en-US", { year: "numeric", month: "long", timeZone: "UTC" });
+
+const ext = { target: "_blank", rel: "noopener noreferrer" };
+---
+
+<Base
+  fullTitle="Satyam Yadav — AI platforms and frontend engineering"
+  description="Engineering leader building AI-native platforms: generative UI, MCP servers and agent pipelines. Talks, open source and writing."
+>
+  <article
+    class="mx-auto max-w-3xl px-5 pt-20 pb-10 leading-relaxed text-white/75
+           [&_a]:text-accent [&_a:hover]:underline [&_strong]:text-white
+           [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-white
+           [&_ul]:space-y-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:marker:text-white/30"
+  >
+    <h1 class="text-4xl font-semibold tracking-tight text-white">Satyam Yadav</h1>
+    <p class="mt-3 text-white/60">
+      Engineering leader and hands-on builder of AI-native platforms. Senior
+      Engineering Manager at Innovaccer in Abu Dhabi: 10 years there, leading
+      and working across the complete UI stack and delivering multiple projects.
+    </p>
+
+    <h2>What I'm building</h2>
+    <ul>
+      <li>
+        <strong>The next-generation UI platform for Gravity, Innovaccer's AI platform.</strong>
+        Two parts: a shell that composes independently built micro-frontends,
+        each with its own BFF, from different pods at runtime; and a
+        deterministic generative-UI flow where agents return server-registered
+        JSON that renders pre-built UI. Live in production since December 2026,
+        with existing apps migrating onto it.
+      </li>
+      <li>
+        <strong>Usage billing for AI agents:</strong> usage tracking and cost
+        calculation for text agents, voice agents and tool calls, live with
+        customers. (I lead engineering for it.)
+      </li>
+      <li>
+        <strong>AI-driven development for my team:</strong> MCP servers that
+        make coding assistants design-system-aware, Claude skills for team
+        workflows, and an agent loop that turns tagged issues into reviewed pull
+        requests.
+      </li>
+    </ul>
+
+    <h2>Open source and things you can check</h2>
+    <ul>
+      <li>
+        <strong><code class="text-accent-2">@innovaccer/mds-mcp</code></strong> — an
+        open-source MCP server for the Masala Design System: 14 deterministic
+        tools and a code validator, no AI inside.
+        <a href="https://www.npmjs.com/package/@innovaccer/mds-mcp" {...ext}>npm</a>
+        ·
+        <a href="https://github.com/innovaccer/design-system/tree/feat-mcp/mcp" {...ext}>source</a>
+      </li>
+      <li>
+        <strong>Masala Design System</strong> — open-source React component
+        library I founded:
+        <a href="https://design.innovaccer.com" {...ext}>design.innovaccer.com</a>
+      </li>
+      <li>
+        <strong>zanto</strong> — a private, local-first AI desktop app (Rust +
+        Tauri; bring your own model or run offline with Ollama):
+        <a href={SITE.repo} {...ext}>github.com/satyamyadav/zanto-rust</a>
+        ·
+        <a href="/posts/introducing-zanto/">intro post</a>
+      </li>
+      <li>
+        <strong>Stile</strong> — open-source design-system adoption analytics
+        (scanner CLI → ClickHouse/Postgres → Grafana):
+        <a href="https://github.com/satyamyadav/stile" {...ext}>github.com/satyamyadav/stile</a>
+      </li>
+    </ul>
+
+    <h2>Talks</h2>
+    <ul>
+      <li>
+        <em>Prompt to Production: Copilots in UI Development</em> — AI Tinkerers
+        Abu Dhabi, January 2025.
+        <a href="https://www.youtube.com/watch?v=R_rTWLwTDNU" {...ext}>Video</a>
+      </li>
+      <li>
+        <em>MDS Chef: AI-generated design-system components in VS Code</em> — AI
+        Pioneers Abu Dhabi, 2024.
+      </li>
+    </ul>
+
+    <h2>Writing</h2>
+    <ul>
+      {posts.map((post) => (
+        <li>
+          <a href={`/posts/${post.id}/`}>{post.data.title}</a>
+          <span class="text-white/40">({monthYear(post.data.date)})</span>
+        </li>
+      ))}
+    </ul>
+
+    <h2>Elsewhere</h2>
+    <p>
+      <a href={SITE.linkedin} target="_blank" rel="me noopener noreferrer">LinkedIn</a>
+      ·
+      <a href={SITE.github} target="_blank" rel="me noopener noreferrer">GitHub</a>
+    </p>
+  </article>
+</Base>

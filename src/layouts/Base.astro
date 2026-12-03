@@ -6,11 +6,15 @@ import { SITE } from "../lib/site";
 
 interface Props {
   title?: string;
+  /** Exact <title>/og:title, bypassing the "— zanto blog" suffix. */
+  fullTitle?: string;
   description?: string;
 }
 
 const { title, description = SITE.description } = Astro.props;
-const fullTitle = title ? `${title} — ${SITE.name} blog` : `${SITE.name} blog — ${SITE.tagline}`;
+const fullTitle =
+  Astro.props.fullTitle ??
+  (title ? `${title} — ${SITE.name} blog` : `${SITE.name} blog — ${SITE.tagline}`);
 const canonical = new URL(Astro.url.pathname, Astro.site).toString();
 ---
 
