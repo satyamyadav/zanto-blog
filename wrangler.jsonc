@@ -1,0 +1,13 @@
+// Static-assets-only Worker. Having this file stops `wrangler deploy` from
+// auto-configuring the project (adding @astrojs/cloudflare with today's
+// compatibility date), which broke deploys when the date was newer than the
+// build image's workerd supported. The site is fully static, so no Worker
+// script is needed.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "zanto-blog",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./dist"
+  }
+}
