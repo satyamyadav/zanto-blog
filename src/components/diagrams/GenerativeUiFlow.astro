@@ -1,0 +1,242 @@
+---
+/**
+ * Zanto GenUI flow: the agent picks a registered block and fills its params;
+ * the data is validated at the agent and again at render; only pre-built
+ * blocks from the registry are mounted. Plain HTML/CSS boxes and arrows in the
+ * site's colour tokens. Narrow screens keep the same layout with tighter
+ * columns (no overflow at 375px).
+ */
+const description =
+  "Flow diagram. A user message goes to the agent. The agent reads the block registry through MCP or function tools, picks a block id and fills in its params. " +
+  "Stage 1 validation runs at the agent: if the data is invalid, the agent retries up to 2 times, then answers in plain text instead. " +
+  "Valid data is sent as an envelope over a stream to the zanto-block element, which fetches the block's manifest and schema from the registry and validates the data again (stage 2). " +
+  "If that fails, the host shows a fallback card and the other parts still render. If it passes, the pre-built React or Svelte block is mounted.";
+---
+
+<figure class="gui-flow">
+  <div class="flow" role="img" aria-label={description}>
+    <div class="row">
+      <div class="node node-pill">User message</div>
+    </div>
+    <div class="row"><div class="down"><span>asks</span></div></div>
+
+    <div class="row">
+      <div class="node node-agent">Agent <small>picks a block id, fills its params</small></div>
+      <div class="link"><span>MCP / tools</span></div>
+      <div class="node node-side">Block registry <small>ids, descriptions, schemas</small></div>
+    </div>
+    <div class="row"><div class="down"><span>block part</span></div></div>
+
+    <div class="row">
+      <div class="node">Stage 1 <small>validate at the agent</small></div>
+      <div class="link link-bad"><span>✗ invalid</span></div>
+      <div class="node node-bad">Retry up to 2×, <small>then plain text</small></div>
+    </div>
+    <div class="row"><div class="down down-ok"><span>✓ envelope, streamed</span></div></div>
+
+    <div class="row">
+      <div class="node"><code>&lt;zanto-block&gt;</code> <small>fetches manifest + schema from the registry, validates again (stage 2)</small></div>
+      <div class="link link-bad"><span>✗ invalid</span></div>
+      <div class="node node-bad">Host fallback card <small>other parts still render</small></div>
+    </div>
+    <div class="row"><div class="down down-ok"><span>✓ valid</span></div></div>
+
+    <div class="row">
+      <div class="node node-out">Pre-built block mounted <small>React or Svelte</small></div>
+    </div>
+  </div>
+  <figcaption>
+    The agent picks a block and fills in its data. Nothing reaches the screen
+    unless it passes both checks, and the code always comes from the registry.
+  </figcaption>
+</figure>
+
+<style>
+  .gui-flow {
+    --ink-2: var(--color-ink-2, #12121a);
+    --line: var(--color-line, #23232f);
+    --accent: var(--color-accent, #7c6cff);
+    --accent-2: var(--color-accent-2, #4ad6c4);
+    --bad: #f07186;
+    margin: 2rem 0;
+    padding: 1.5rem 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+
+  .flow {
+    max-width: 38rem;
+    margin: 0 auto;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 7rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .node {
+    grid-column: 1;
+    padding: 0.7rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--ink-2);
+    color: #e7e7ee;
+    font-weight: 500;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .node small {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .node code {
+    font-size: 0.8125rem;
+    color: inherit;
+    background: none;
+    padding: 0;
+  }
+  .node-pill {
+    justify-self: center;
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .node-agent {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+  }
+  .node-side {
+    grid-column: 3;
+    border-color: color-mix(in srgb, var(--accent-2) 55%, transparent);
+  }
+  .node-bad {
+    grid-column: 3;
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--bad) 60%, transparent);
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .node-out {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--ink-2));
+  }
+
+  /* Horizontal arrow: a line with a head, label above. */
+  .link {
+    grid-column: 2;
+    position: relative;
+    height: 2.5rem;
+    margin: 0 0.4rem;
+  }
+  .link::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 6px;
+    top: 50%;
+    border-top: 1.5px solid var(--accent-2);
+  }
+  .link::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: calc(50% - 5px);
+    border-left: 7px solid var(--accent-2);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+  .link span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(50% + 4px);
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.55);
+    text-align: center;
+  }
+  .link-bad::before {
+    border-top-style: dashed;
+    border-top-color: var(--bad);
+  }
+  .link-bad::after {
+    border-left-color: var(--bad);
+  }
+  .link-bad span {
+    color: var(--bad);
+  }
+
+  /* Vertical arrow down the main column, label to the side. */
+  .down {
+    grid-column: 1;
+    position: relative;
+    height: 2.25rem;
+  }
+  .down::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 6px;
+    border-left: 1.5px solid var(--accent);
+  }
+  .down::after {
+    content: "";
+    position: absolute;
+    left: calc(50% - 4.25px);
+    bottom: 0;
+    border-top: 7px solid var(--accent);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+  }
+  .down span {
+    position: absolute;
+    left: calc(50% + 0.6rem);
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.75rem;
+    color: rgba(255, 255, 255, 0.55);
+    white-space: nowrap;
+  }
+  .down-ok span {
+    color: var(--accent-2);
+  }
+
+  figcaption {
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.45);
+    text-align: center;
+  }
+
+  @media (max-width: 639px) {
+    .gui-flow {
+      padding: 1.25rem 0.75rem;
+    }
+    .flow {
+      font-size: 0.8125rem;
+    }
+    .row {
+      grid-template-columns: minmax(0, 1fr) 4.25rem minmax(0, 1fr);
+    }
+    .node {
+      padding: 0.6rem 0.5rem;
+    }
+    .node code {
+      font-size: 0.75rem;
+    }
+    .link {
+      margin: 0 0.25rem;
+    }
+    .link span {
+      font-size: 0.6875rem;
+      line-height: 1.15;
+    }
+  }
+</style>

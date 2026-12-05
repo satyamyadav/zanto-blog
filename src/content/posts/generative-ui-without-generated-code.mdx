@@ -1,0 +1,258 @@
+---
+title: "Generative UI without generated code"
+description: "Let the agent pick a pre-built UI block and fill in schema-valid data. The client renders trusted, versioned components. Agent-written code never runs."
+date: 2026-12-03
+tags: ["zanto", "agents", "generative-ui", "frontend", "architecture"]
+draft: false
+---
+
+import GenerativeUiFlow from "../../components/diagrams/GenerativeUiFlow.astro";
+
+In January 2025 I gave a talk at AI Tinkerers,
+[Prompt to Production: Copilots in UI Development](https://www.youtube.com/watch?v=R_rTWLwTDNU).
+I typed a prompt and a model generated a whole page of UI. It worked, and it was
+fun to build. The lesson I took home was less fun: generation is easy; trusting
+it in production is hard.
+
+That demo is always easy. Ask a model for a screen and it writes the markup.
+Drop it into a sandbox, it renders, and everyone nods. Then someone asks what
+happens when real people use that screen every day, and the room gets quieter.
+
+This post is about the approach I've landed on since, and the open-source
+project I'm building around it, **Zanto GenUI**. The rule is short: **the agent
+picks a pre-built block and supplies data that matches its schema. The client
+renders a trusted, versioned component. Markup or code written by the agent
+never runs.** My shorthand for it is *non-deterministic agents, deterministic UI*.
+
+A note on status first. Zanto GenUI is pre-release and not public yet. The part
+that works end to end today is a prototype built around a travel reference app:
+10 blocks across 5 team packages (destinations, essentials, flights, itinerary
+and stays). It shares a name with [zanto](/posts/introducing-zanto/), my
+local-first AI app, but it's a separate project.
+
+## Why free-form generated UI breaks
+
+When a model writes UI directly, it fails in a few predictable ways.
+
+**It invents things.** Models hallucinate components and props. They pass a
+variant your button doesn't have, or import a table from a library you don't
+use. Sometimes that fails loudly. More often it renders something slightly
+wrong, which is worse.
+
+**It drifts from the design.** A design system is a set of decisions about
+spacing, colour, type and behaviour. A model writing raw markup approximates
+those decisions, a little differently each time. Approximately on-brand is
+off-brand.
+
+**Accessibility depends on the model remembering.** Labels, focus order,
+keyboard handling and contrast are easy to skip and hard to spot in a demo. You
+can't review a component that's different every time it appears.
+
+**You're running untrusted code.** Generated UI is untrusted input that happens
+to be executable. You need a sandbox, a policy for what that code may touch, and
+a way to review something that didn't exist until the response arrived.
+
+None of this matters much for a weekend prototype. It matters a lot for anything
+people rely on.
+
+## The pattern: pick a block, fill its data
+
+The shift is small to describe. The agent stops producing UI and starts
+producing data. People design and build the UI ahead of time, and a schema sits
+between the two.
+
+The unit is a **block**: a manifest, a props JSON Schema, and an entry module
+that exports `mount`. The schema (JSON Schema 2020-12) is written first and is
+the single source of truth. It drives validation, constrained decoding for small
+models, and the block's prop types. Here's a real one from the travel app,
+trimmed a little:
+
+```ts
+export default defineBlock({
+  id: "itinerary.trip-summary",
+  version: "1.0.1",
+  name: "Trip summary",
+  description: "A one-line count and total cost of the trip so far",
+  modes: ["inline"],
+  schema: tripViewProps,
+  store: {
+    reads: ["app.trip"],
+    actions: { "itinerary/open": noPayload },
+  },
+  examples: [
+    { prompt: "How much is my trip so far?", props: { title: "Your trip" } },
+  ],
+});
+```
+
+A build step turns that into an entry bundle and a JSON manifest, and the only
+way to publish it is through the registry. The registry re-runs the build checks
+and enforces semver at publish time. Its compatibility check is strict on
+purpose: "a change it cannot show to be safe counts as breaking."
+
+The agent learns which blocks exist from the registry, either through read-only
+MCP tools (`list_blocks`, `get_block_schema`, `validate_response`) or as ordinary
+function tools, one per block. It answers with an envelope of parts, some text
+and some blocks:
+
+```json
+"parts": [
+  { "type": "text", "text": "Here's your itinerary. It's open in the workspace." },
+  { "type": "block", "block": "itinerary.itinerary", "version": "1",
+    "key": "itinerary", "data": { "title": "Your trip" } }
+]
+```
+
+Notice what isn't there: no markup, no styles, no URL. The agent names a block
+and a version. The code comes from the registry the host is configured to trust.
+A mounted block runs with full page privileges, so where it's loaded from "must
+come from host configuration and the registry, never from agent output."
+
+The host renders every block through one element, `<zanto-block>`. It fetches
+the manifest and schema, validates the data, imports the entry module and calls
+`mount`. In the travel app most blocks are React and one is Svelte.
+
+<GenerativeUiFlow />
+
+Data is validated twice.
+
+- **Stage 1, at the agent.** Each block part is checked against its schema
+  before the envelope leaves. Errors go back to the model as a correction turn.
+  After 2 failed retries, the part becomes plain text and the failure is logged.
+- **Stage 2, at render.** `<zanto-block>` checks again, and it rejects rather
+  than repairs. A part that fails gets the host's fallback card, and the other
+  parts still render. As a comment in the code puts it: "Never leave a stale or
+  partial block on screen."
+
+The SDK deliberately draws no fallback UI of its own, because that "would force
+a visual design on every host." Blocks can't call the agent or the network
+either. Their only way out is a scoped store with schema-validated actions, so
+"Add to trip" can update the itinerary panel without another model call.
+
+Accessibility moves too. It becomes the block author's job, done once per block,
+instead of something the model has to remember on every response.
+
+## Where it sits next to AG-UI and A2UI
+
+Two open efforts are worth comparing.
+
+[AG-UI](https://docs.ag-ui.com/introduction) describes itself as "an open,
+lightweight, event-based protocol that standardizes how AI agents connect to
+user-facing applications." It defines events for runs, streamed text, tool calls
+and shared state, and it doesn't mandate a transport: SSE, webhooks and
+WebSockets all work. Its docs are clear about scope: "AG-UI is not a generative
+UI specification — it's a User Interaction protocol that provides the
+bi-directional runtime connection between the agent and the application."
+Generative UI specs
+[ride on top of it](https://docs.ag-ui.com/concepts/generative-ui-specs).
+
+That's the layer I'd want underneath Zanto GenUI. Today the prototype streams
+its envelope over an OpenAI-compatible SSE stream. Text arrives as normal
+deltas, and each block part is sent whole, after validation, in a field plain
+clients ignore. The design notes say "framing is a transport concern, not part
+of the Block Contract," so a block envelope could just as well travel over
+AG-UI. I haven't built that.
+
+[A2UI](https://a2ui.org/) is closer to what I'm doing. It "lets an AI agent
+describe an interactive UI as a stream of JSON messages that a client app
+renders with its own native widgets"
+([overview](https://a2ui.org/concepts/overview/)). The client advertises a
+catalog of components, and the agent composes a surface from them and binds
+data to it. Its security stance is the same instinct as mine: the agent sends
+only component types and properties the renderer can build natively, "never raw
+HTML, CSS, or executable scripts"
+([catalogs](https://a2ui.org/concepts/catalogs/)).
+
+The difference is the size of the pieces and when the layout gets decided:
+
+- **A2UI:** the agent places primitives (card, row, button) from a client
+  catalog, and composes the layout itself, at response time.
+- **Zanto GenUI:** the agent places whole pre-built blocks from a registry. The
+  block author composed the layout, at design time.
+
+A2UI gives the agent more room to shape a screen. Zanto GenUI gives it less, on
+purpose, so every layout a user sees is one a person designed. I see the two as
+complementary, and a bridge between them seems plausible. Zanto GenUI doesn't
+implement either today.
+
+## Making it work on a small model
+
+I want this to run on a small local model, and that changed the design more than
+I expected.
+
+For small models, the prototype uses a pipeline instead of one tool per block:
+
+1. **Pick.** The model sees a list of `id: description ("example prompt")` lines
+   and answers with one block id or `"none"`. Its output is constrained to that
+   list.
+2. **Extract.** The model pulls out a few flat params, with the block's examples
+   as few-shot prompts.
+3. **Fetch and map.** Code resolves those values, calls a data tool, and maps its
+   output to props.
+
+The rule that falls out of this: for small models, the model never writes props.
+
+Constrained decoding helps, but only so far. It "guarantees shape, not meaning
+(an unknown city is still well-formed)," so stage 1 runs semantic checks too. It
+doesn't always enforce `additionalProperties: false` either, and a small model
+will repeat an invented property on every retry. A lint at build and publish
+time keeps params small-model friendly: flat, at most 6 properties, every
+property described, no `oneOf` or `anyOf`.
+
+The surprise was descriptions. A block's one-sentence description is how the
+model chooses, so it's a selection API, and changing it is versioned like any
+other API change. Both itinerary blocks went to 1.0.1 for description-only
+patches, so that a small model picks the full itinerary for "Show my itinerary"
+instead of the trip summary. Evals run on every change to a block's description,
+params or examples.
+
+The latest live run is one local model on the reference app's own scenarios:
+gemma4 (about 7.5B, quantized) through Ollama, using the pipeline, across 18
+scenarios. It picked the right block 100% of the time, produced valid data on
+the first try 100% of the time, and the median turn took 12.0 s. That isn't a
+benchmark. It says the pipeline works on the scenarios I wrote, with one model.
+
+## Trade-offs, honestly
+
+This design gives things up, and I'd rather say what.
+
+**It's less expressive.** The agent can only show what's registered, and it
+can't invent a layout. That's a deliberate non-goal. I ruled out letting the
+agent arrange blocks side by side with a layout hint, because then the agent
+would be composing layout. If no block fits, the answer is text, and the gap is
+a note for whoever owns the blocks.
+
+**Schema design is a product skill.** Too loose, and the agent produces nonsense
+that still validates. Too strict, and real data doesn't fit. For small models,
+the schema and description also decide whether the block gets chosen at all. It
+deserves the care of an API, because it is one.
+
+**Versioning is real work.** Blocks change, and hosts depend on them. The semver
+check at publish catches some of it. Rendering through one element helps with
+the rest: a custom element name can only be registered once per page, so with
+one element per block, version 1 and version 2 "cannot render side by side."
+
+**Streaming is unsolved.** Block parts are sent only once validated, which in
+the travel demo means about 25 s with no block visible while searches run.
+Streaming partial data conflicts with "nothing that fails validation is
+rendered" unless partial schemas are defined. That's an open question, not a
+decision.
+
+**Free-form generation still has a place.** For prototypes, internal tools and
+working out what a block should even be, letting a model write UI is fast and
+useful. I still do it. I just don't want it to be what people rely on every day.
+
+## Takeaways
+
+- **Let the agent choose the UI, not write it.** A registry of blocks with
+  schemas is easier to reason about than a prompt asking a model to behave.
+- **Never take code locations from the model.** The block id comes from the
+  agent. The code comes from the registry and host configuration.
+- **Validate twice, and reject at render.** Retry at the agent, fall back to
+  text, and show a fallback card rather than a broken or partial block.
+- **Treat descriptions as an API.** Version them, and run evals every time they
+  change.
+
+The prototype's working rule was determinism before intelligence: prove
+rendering with fixtures first, then bring in the agent. Generation was always
+the easy part.
