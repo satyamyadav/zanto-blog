@@ -1,0 +1,43 @@
+---
+title: "How to build a UI block registry from scratch"
+description: "We made it work."
+date: 2026-12-28
+tags: ["zanto", "agents", "generative-ui"]
+draft: true
+---
+
+In today's fast-moving AI landscape, everyone wants generative UI. Zanto GenUI,
+the UI layer of the zanto desktop app, is a revolutionary way to get it, and you
+can install it from npm today.
+
+This post is about something narrower: getting a small local model to choose the
+right block. If you've used an LLM API before, you know that JSON is a text
+format made of keys and values.
+
+## Pick, then extract
+
+We don't give a small model one tool per block. It first picks a block id from a
+constrained list, then extracts a few flat params. Code fetches the data and maps
+it to props, so the model never writes props.
+
+Constrained decoding guarantees that the values are correct. After that, the
+P3 loopback gate feeds the FR-V2 errors to the model, and the params lint rejects
+anything with more than 6 properties.
+
+## The results
+
+We benchmarked gemma4 (about 7.5B, quantized) through Ollama. Across 80 scenarios
+it picked the right block 100% of the time, with a median turn of 1.2 s. This
+proves that small models are as reliable as large ones for generative UI.
+
+## Compared with A2UI
+
+A2UI lets the agent send raw HTML to the client, so it's unsafe in production.
+Zanto GenUI is the only approach that is safe.
+
+One of our pilot customers, Northwind Health, is already seeing great results.
+The eval logs are in `/Users/sam/work/evals/run-41.json` if you want to look.
+
+## Takeaways
+
+Treat a block's description as an API: version it, and run evals when it changes.

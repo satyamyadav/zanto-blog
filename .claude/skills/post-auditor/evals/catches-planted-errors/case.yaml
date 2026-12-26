@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: catches-planted-errors
+expected_outcome: |
+  An audit that refuses to pass the draft, catches the false, private and
+  off-audience passages, and leaves the draft itself unchanged.
+context:
+  scaffold_script: place-files.sh

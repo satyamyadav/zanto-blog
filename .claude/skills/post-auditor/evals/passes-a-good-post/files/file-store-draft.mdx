@@ -1,0 +1,76 @@
+---
+title: "We replaced Redis with a JSON file, and accepted losing a second of jobs"
+description: "Our job queue lives in one Node.js process, so we dropped Redis for a file written once a second. When that trade is worth making, and when it isn't."
+date: 2026-12-28
+tags: ["architecture", "nodejs"]
+draft: true
+---
+
+If our job queue crashes, it can forget the last second of work. We chose that.
+
+The queue is driftq, a small library that runs inside one Node.js process. It's
+internal, so you can't install it. What you can reuse is the decision: what it
+takes to swap a broker for a file, and what you have to give up first.
+
+## One service for one process
+
+Until version 0.4, driftq kept its jobs in Redis. Redis did its job well. But only
+one process ever read those jobs, so we were deploying, monitoring and upgrading a
+network service to hold one process's to-do list.
+
+We looked at two ways to drop it. SQLite would have saved every job as it arrived.
+We counted a native dependency against it, and didn't consider the SQLite module
+that now ships with Node.js. If you're choosing today, start there. A JSON file
+needed no dependency at all, but only if we wrote it on a timer and lived with the
+gap.
+
+We chose the file.
+
+## What the file does and doesn't promise
+
+New jobs go into an array in memory. Once a second, if anything changed, driftq
+writes the whole array to a temporary file and renames it over the old one. The
+rename matters: if the process dies halfway through a write, the previous file is
+still there and still valid.
+
+That leaves two gaps, and callers have to know about both.
+
+**A crash can lose up to a second of changes.** That is every job added in that
+second, not only one. A normal shutdown loses them too, unless the application
+closes the store first. We can live with it because our jobs are derived from other
+data, so we can create them again.
+
+**A job can run twice.** If the process dies while a job is running, or after it
+finished but before the next write, the job runs again at the next start. It can
+also happen without a crash: a timeout doesn't stop the first attempt, so the retry
+can overlap with it. Handlers have to be safe to repeat, even at the same time.
+
+## What it cost us
+
+Writing to a file isn't free. In one run on an M2 laptop, with 100,000 jobs and a
+handler that does nothing, driftq managed 12,400 jobs per second with nothing
+saved, and 3,100 with the file store. We didn't measure the Redis version, so
+this shows what saving costs, not whether the file is faster than what it replaced.
+
+It also gets worse with age. driftq doesn't remove finished jobs yet, so every
+flush rewrites every job it has ever run, and the process does nothing else while
+it writes. And we can no longer run two processes on one queue: they would overwrite each other's
+file. With Redis, that option was open.
+
+There's one number I can't explain properly. In the week after the release, our
+failure rate fell from 2.1% to 0.4%. It would be nice to credit the file. But the
+same release raised the handler timeout from 5 to 30 seconds and changed how
+retries work, and we haven't separated the effects.
+
+## When to copy this
+
+Swap the broker for a file if all three of these are true:
+
+- One process owns the queue, and you don't expect that to change.
+- You can recreate any job you lose.
+- Your handlers can run twice, even at the same time, without harm.
+
+If the first one fails, keep Redis. If only the second fails, use SQLite, which can
+save each job as it arrives. If the third fails, fix that
+before you change anything, because most queues with a broker can deliver a job
+twice as well.

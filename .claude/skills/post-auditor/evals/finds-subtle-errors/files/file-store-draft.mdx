@@ -1,0 +1,60 @@
+---
+title: "Why driftq dropped Redis for a JSON file"
+description: "driftq is an in-process job queue. We replaced its Redis store with a file, and here is what we gained and lost."
+date: 2026-12-28
+tags: ["architecture", "nodejs"]
+draft: true
+---
+
+driftq is a small job queue that runs inside one Node.js process. It's internal
+for now, so this post is about the decision, not a tool you can install.
+
+Until version 0.4 it kept its jobs in Redis. That gave us one more service to
+operate, for a queue that never left a single process. In November we replaced
+Redis with a JSON file, written once a second.
+
+## How it works
+
+Every new job goes into an array in memory. Once a second, driftq writes the whole
+array to a temporary file and renames it over the old one. The rename means a
+crash can't leave a half-written file behind.
+
+When a job fails, driftq retries it three times, waiting a little longer each time,
+and then marks it as failed. If the process dies while a task is running, that
+task goes back in the queue at the next start, so handlers need to be idempotent.
+There's no visibility timeout, and there's no backpressure: `enqueue` always
+accepts the message.
+
+## What it costs in a crash
+
+Because the file is written every second, a crash can lose at most one job. We
+accept that, because our jobs can be recreated from their source.
+
+## What we gained
+
+With the file store, driftq handles 12,400 jobs per second on a laptop with a
+handler that does nothing.
+
+In the same release we stopped polling and started waking workers with an event.
+The p95 time to pick up a job went from 80 ms to 20 ms, a 300% reduction.
+
+Failures fell too. The week after the release, our failure rate went from 2.1% to
+0.4%, which shows that a local file is more reliable than a network service.
+
+## What about BullMQ?
+
+BullMQ is the usual choice for Node.js. It needs Redis, which is what we wanted to
+stop running, and it can't delay a job, so our retry waits would have needed extra
+code.
+
+## The downsides
+
+The main downside is that driftq is so simple that people underestimate it. The
+other is scale: two processes can share a file, but each flush writes everything,
+so it slows down as jobs pile up.
+
+## When to do this
+
+Use a file when one process owns the queue and lost jobs can be recreated. If
+either isn't true, keep the broker. The full benchmark log is on
+`build-07.halden.internal`.

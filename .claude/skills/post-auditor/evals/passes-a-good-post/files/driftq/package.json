@@ -1,0 +1,1 @@
+{ "name": "driftq", "version": "0.4.0", "private": true, "type": "module", "main": "src/queue.js", "scripts": { "test": "node --test" } }

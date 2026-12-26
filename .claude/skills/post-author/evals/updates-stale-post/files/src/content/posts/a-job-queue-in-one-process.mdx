@@ -1,0 +1,35 @@
+---
+title: "A job queue in one process"
+description: "driftq runs jobs inside your Node.js process. How it retries, what a crash does, and what we left out."
+date: 2026-08-10
+tags: ["architecture", "nodejs"]
+draft: false
+---
+
+Most teams reach for a queue server the first time a request takes too long. I
+think that's one step too early. If a single process creates the work and does the
+work, the queue can live there too.
+
+driftq is our internal library for that. It isn't published.
+
+## How a job runs
+
+driftq runs up to 4 jobs at a time. Idle workers check for new work every 100 ms,
+so the p95 wait before a job starts is about 80 ms.
+
+A handler gets 5 seconds to finish. If it throws or runs out of time, driftq tries
+again, up to 5 attempts in total. The wait doubles after each failure, so a
+struggling service gets room to recover.
+
+## What a crash does
+
+Jobs are kept in Redis, so they survive a restart. A job that was running when the
+process died runs again, which means your handler may see the same job twice. I'd
+rather say that plainly than promise exactly-once and be wrong at 3 a.m.
+
+## What we left out
+
+There are no priorities. Every team that asked for them really wanted a second
+queue, and a second queue is easier to reason about.
+
+Small tools stay small because someone keeps saying no. That's most of the work.
