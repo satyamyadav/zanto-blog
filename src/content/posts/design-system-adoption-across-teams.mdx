@@ -1,9 +1,12 @@
 ---
 title: "One view of design system adoption across many teams"
 description: "An 83% total hid a project at 67%. How to collect Stile scans from many projects or a monorepo, and how to read them without making a league table."
-date: 2026-12-27
+date: 2026-12-27T06:00:00Z
 tags: ["stile", "design-systems", "infrastructure"]
-draft: true
+draft: false
+image:
+  src: "/og/design-system-adoption-across-teams.png"
+  alt: "Adoption is 83% for all projects together, but 67% for the admin project."
 ---
 
 import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
@@ -104,8 +107,8 @@ Give every project a different `project` name. Scans are grouped by it. These fi
 
 **If a project already has a config from `init`, delete its `reporters`, `rules` and
 `designSystem` sections.** A project's own settings win over the preset's. With its old
-`reporters` still there, a scan passes and sends nothing to the server. In 0.3.0 it doesn't
-warn you either.
+`reporters` still there, a scan passes and sends nothing to the server. Since 0.3.1 it prints
+`Preset reporters not used: http`, but it still exits 0, so look for that line in the log.
 
 Once the server is up, add it to the preset's `reporters`:
 

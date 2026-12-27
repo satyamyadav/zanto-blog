@@ -1,9 +1,12 @@
 ---
 title: "Your first Stile scan, and how to trust it"
 description: "Set up Stile on a React project, spot the wrong setting that reads as 0% adoption, and check three things before you share a score."
-date: 2026-12-27
+date: 2026-12-27T01:00:00Z
 tags: ["stile", "design-systems", "frontend"]
-draft: true
+draft: false
+image:
+  src: "/og/your-first-stile-scan.png"
+  alt: "The same app scored 0% adoption with a wrong package name and 86% after one line of config was fixed."
 ---
 
 import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
@@ -14,7 +17,8 @@ finished without an error, the config was reported as valid, and the first scan 
 shop's adoption of its design system was 0%.
 
 The real answer was 86%. One line of config was wrong. `init` had asked for it in a single
-line of output, and neither `validate` nor the scan mentioned it again.
+line of output, and neither `validate` nor the scan mentioned it again. Since 0.3.1, `validate`
+does catch that one. It still can't tell you that a package name is misspelt.
 
 **A first scan tests your config before it tests your code.** This post gets you from
 install to a score you can defend. It's the second in a series; the first,
@@ -65,9 +69,9 @@ designSystem: {
 },
 ```
 
-In 0.3.0, `stile validate` calls this config valid, because it is: it's a well-formed name for a
-package nobody uses. The scan then looks for that package, finds none of it, and reports
-0%.
+Since 0.3.1, `npx --no-install stile validate` fails while that placeholder is there, so run it
+before your first scan. The scan itself doesn't stop: it looks for that package, finds none of
+it, and reports 0%.
 
 ## Check 1: is your design system in the list?
 

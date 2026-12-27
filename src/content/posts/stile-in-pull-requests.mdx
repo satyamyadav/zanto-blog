@@ -1,9 +1,12 @@
 ---
 title: "Stopping new design system problems in pull requests"
 description: "How to run Stile in CI without failing people for old code, and the four settings that decide whether the check is useful, ignored or hated."
-date: 2026-12-27
+date: 2026-12-27T04:00:00Z
 tags: ["stile", "design-systems", "ci"]
-draft: true
+draft: false
+image:
+  src: "/og/stile-in-pull-requests.png"
+  alt: "A pull request that changed one word failed with two errors in lines the author never wrote."
 ---
 
 import StileTwoPaths from "../../components/diagrams/StileTwoPaths.astro";
@@ -149,8 +152,9 @@ jobs:
 ```
 
 A hosted runner is thrown away after the job, and `.stile/stile.db` goes with it. To keep a
-history, send each scan to Stile's own server with the `http` reporter. A later post in this
-series shows how to start that server. (There's also a reporter for S3, which I haven't tested.)
+history, send each scan to Stile's own server with the `http` reporter. [The post on many
+teams](/posts/design-system-adoption-across-teams/) shows how to start that server. (There's
+also a reporter for S3, which I haven't tested.)
 
 ```js
 ["http", {

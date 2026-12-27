@@ -1,9 +1,12 @@
 ---
 title: "Teaching Stile something it doesn't know"
 description: "Raw buttons are invisible to an adoption score. A 24-line rule finds them. When to extend Stile, when not to, and how rules and loaders fit together."
-date: 2026-12-27
+date: 2026-12-27T08:00:00Z
 tags: ["stile", "design-systems", "tooling"]
-draft: true
+draft: false
+image:
+  src: "/og/extend-stile.png"
+  alt: "A hundred raw buttons left adoption unchanged. A 24-line rule finds them."
 ---
 
 import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
@@ -143,7 +146,7 @@ the edge cases to be most of the work.
 - **You wouldn't review it.** An extension is code that runs on every machine and in CI. That
   goes for ones you install, too.
 
-Also expect some upkeep. Stile is at 0.3.0. Extensions declare `apiVersion: 1`, but a young
+Also expect some upkeep. Stile is at 0.3.1. Extensions declare `apiVersion: 1`, but a young
 tool can still change.
 
 ## Where the series ends up
