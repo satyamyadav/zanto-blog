@@ -9,6 +9,8 @@ const posts = defineCollection({
     date: z.coerce.date(),
     tags: z.array(z.string()).default([]),
     draft: z.boolean().default(false),
+    // Link-preview image, 1200x630, in public/. Falls back to the site card.
+    image: z.object({ src: z.string().startsWith('/'), alt: z.string() }).optional(),
   }),
 });
 
