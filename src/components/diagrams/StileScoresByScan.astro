@@ -1,0 +1,140 @@
+---
+/**
+ * Scores of a series of scans, from @stile/cli 0.3.0. A real table, so every
+ * value is readable as text; the bars only repeat it.
+ */
+interface Props {
+  scans?: string[];
+  rows?: { name: string; values: number[] }[];
+  caption?: string;
+}
+const {
+  scans = ["Colour typed by hand", "Token changed", "Button uses the token"],
+  rows = [
+    { name: "Adoption", values: [80, 80, 80] },
+    { name: "Tokens", values: [0, 0, 25] },
+    { name: "Compliance", values: [67, 67, 75] },
+    { name: "Overall", values: [53, 53, 63] },
+  ],
+  caption = "Three scans of the demo app. Between the first two, the pay button went from right to wrong on screen, and every score stayed the same.",
+} = Astro.props;
+---
+
+<figure class="scores">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col"><span class="sr-only">Score</span></th>
+        {scans.map((scan, i) => <th scope="col"><small>Scan {i + 1}</small>{scan}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map(({ name, values }) => (
+        <tr>
+          <th scope="row">{name}</th>
+          {values.map((value, i) => (
+            <td class:list={{ up: i > 0 && value > values[i - 1], down: i > 0 && value < values[i - 1] }}>
+              <span class="value">{value}%</span>
+              <span class="track" aria-hidden="true"><span class="bar" style={`width:${value}%`} /></span>
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+  .scores {
+    margin: 2rem 0;
+    padding: 1.5rem 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+  table {
+    width: 100%;
+    max-width: 38rem;
+    margin: 0 auto;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  th,
+  td {
+    padding: 0.6rem 0.5rem;
+    text-align: left;
+    vertical-align: bottom;
+  }
+  thead th {
+    vertical-align: top;
+    color: #e7e7ee;
+    font-weight: 500;
+  }
+  thead small {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.6);
+  }
+  tbody tr {
+    border-top: 1px solid var(--color-line);
+  }
+  tbody th {
+    color: rgba(255, 255, 255, 0.75);
+    font-weight: 400;
+    vertical-align: middle;
+  }
+  .value {
+    color: rgba(255, 255, 255, 0.75);
+    font-variant-numeric: tabular-nums;
+  }
+  .up .value,
+  .down .value {
+    color: #fff;
+    font-weight: 600;
+  }
+  .up .value::after {
+    content: " ↑";
+  }
+  .down .value::after {
+    content: " ↓";
+  }
+  .track {
+    display: block;
+    height: 6px;
+    margin-top: 0.3rem;
+    border-radius: 0 4px 4px 0;
+    background: var(--color-line);
+  }
+  .bar {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: var(--color-accent-2);
+  }
+  figcaption {
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-width: 639px) {
+    .scores {
+      padding: 1.25rem 0.75rem;
+    }
+    table {
+      font-size: 0.75rem;
+    }
+    th,
+    td {
+      padding: 0.5rem 0.25rem;
+    }
+    thead small {
+      font-size: 0.6875rem;
+    }
+  }
+</style>

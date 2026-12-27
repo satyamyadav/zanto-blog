@@ -1,0 +1,148 @@
+---
+title: "Tracking a migration until it is actually finished"
+description: "The migration score said 75% before a single page had moved. How to measure a library migration with Stile, and how to know when it is done."
+date: 2026-12-27
+tags: ["stile", "design-systems", "migration"]
+draft: true
+---
+
+import StileScoresByScan from "../../components/diagrams/StileScoresByScan.astro";
+
+I made a demo app with 40 files. Ten are pages that use an old component library,
+`@acme/legacy`; the other 30 are helpers with no UI in them. Then I set up a migration score
+to follow the move to `@acme/ui`.
+
+Before I'd moved a single page, it said 75%.
+
+**A progress score that doesn't start at zero will mislead you for the whole project.** This is
+the eighth post in the [Stile](https://github.com/satyamyadav/stile) series. It covers
+measuring a migration, and that 75%. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## Set it up
+
+```js
+module.exports = {
+  project: "shop",
+  extends: ["@stile/preset-react"],
+  designSystem: { packages: ["@acme/ui"] },
+  rules: {
+    dependency: { track: ["react", "@acme/ui", "@acme/legacy"] },
+    pattern: [{
+      id: "legacy",
+      import: "@acme/legacy",
+      message: "Move to @acme/ui",
+      severity: "error",
+    }],
+  },
+  scoring: { custom: { migration: { rules: ["pattern"] } } },
+  reporters: ["terminal", ["store", { file: ".stile/stile.db" }]],
+};
+```
+
+If your project is an ES module, start with `export default` instead of `module.exports =`.
+
+Three parts do the work:
+
+- **`pattern`** reports every import of the old library, so the findings are your to-do list.
+- **`migration`** turns those findings into a score.
+- **`dependency`** records which versions of both libraries are installed.
+
+The new library is the only one in `designSystem`, so adoption rises as pages move.
+
+## Where the 75% came from
+
+A custom score starts at 100% and loses points for files with findings, divided by **every
+file checked**. Ten of the 40 files had a problem, so 30 were fine, and the score was 75%.
+Those 30 had nothing to migrate.
+
+Severity makes it worse. Each finding costs a whole file as an error, but only a quarter of
+one as a warning. With `severity: "warn"`, the same untouched app scored 94%.
+
+The fix is to measure against day zero. Run the first scan, note how many findings the rule
+has, and use that number in the score:
+
+```js
+scoring: {
+  custom: {
+    migration: {
+      rules: ["pattern"],
+      formula: (counts) => Math.max(0, 1 - counts.errors / 10), // 10 findings on day zero
+    },
+  },
+},
+```
+
+<StileScoresByScan
+  scans={["0 of 10 moved", "4 of 10 moved", "8 of 10 moved"]}
+  rows={[
+    { name: "As a warning", values: [94, 96, 99] },
+    { name: "As an error", values: [75, 85, 95] },
+    { name: "From day zero", values: [0, 40, 80] },
+  ]}
+  caption="Three ways to score the same migration. Only the last one starts at zero."
+/>
+
+The bottom row is what people think a progress number means. At eight pages out of ten, the
+others say 95% or more, and that's when someone moves the team to something else.
+
+Keep the severity at `"error"`, because the formula counts errors. That doesn't break your
+builds by itself: a scan fails on findings only if you add `--fail-on`. If your
+pull request check already uses `--fail-on error`, though, this rule will fail anyone who edits
+an old page, from day one.
+
+## Stop the bleeding
+
+A migration also fails when new code keeps using the old library. In the
+[pull request check](/posts/stile-in-pull-requests/), this rule is a good candidate for a
+hard stop:
+
+```sh
+npx --no-install stile scan --changed origin/main --fail-on error
+```
+
+Early on, failing people who edit old pages is friction. You can leave the rule out of that
+check, with a second config, until most pages have moved. For the last few, the failure might be
+exactly what gets them moved.
+
+## What the rule sees
+
+I tried the ways an old library can hide:
+
+- **Caught:** normal imports, `require`, dynamic `import()`, type-only imports, re-exports,
+  and importing its stylesheet from a script.
+- **Missed:** `@import "@acme/legacy/styles.css"` inside a CSS file. The rule reads scripts,
+  not stylesheets, so search for those yourself.
+
+The bigger trap is a file of your own that re-exports the old library. When all ten pages
+imported through one `src/ui/index.ts`, the findings dropped from ten to one, because only that
+file names the old package. If you have a file like that, add a `pattern` entry for each way
+your code writes the import, such as `"../ui"`, `"../../ui"` and `"@/ui"`. With only the first,
+my test missed six of the ten pages. Then count day zero again, because the file itself is a finding
+too.
+
+Two more limits. The score counts imports, so a page that uses twelve old components from one
+import weighs the same as a page that uses one. And it can't tell you whether the new page
+looks or behaves the same as the old one.
+
+## Knowing when it's done
+
+With all ten pages moved, the score was 100% and the findings list was empty. But the
+`dependency` rule still showed `@acme/legacy` 1.9.0, because it was still in `package.json`.
+
+So "finished" is four things:
+
+1. No findings for the old library.
+2. No `@import` of it in a stylesheet.
+3. The package is gone from `package.json`.
+4. The `pattern` rule stays, so nobody brings it back.
+
+The third one is easy to forget, and it's the one that means you no longer have to keep the
+old library patched.
+
+## Before you trust any progress score
+
+Whatever tool you use, run it on day zero, before you change anything. If it doesn't say 0%,
+find out why while there's still time to fix the measure.
+
+Next, and last: teaching Stile something it doesn't know.

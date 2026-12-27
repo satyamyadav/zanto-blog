@@ -1,0 +1,180 @@
+---
+title: "Stopping new design system problems in pull requests"
+description: "How to run Stile in CI without failing people for old code, and the four settings that decide whether the check is useful, ignored or hated."
+date: 2026-12-27
+tags: ["stile", "design-systems", "ci"]
+draft: true
+---
+
+import StileTwoPaths from "../../components/diagrams/StileTwoPaths.astro";
+
+Here's a pull request that changes one word, "Pay now" to "Pay":
+
+```text
+src/pages/PayButton.tsx
+  2:33     error  tokens  Hardcoded color "#2563eb"; use token color.primary
+  2:57     error  tokens  Hardcoded radius "6"; use token radius.md
+
+Failed: 2 finding(s) at "error" or above
+```
+
+The author didn't write either value. They touched the file, so they got its history.
+
+**A check people can't pass fairly is a check they'll learn to switch off.** This is the
+fifth post in the [Stile](https://github.com/satyamyadav/stile) series. It covers running
+Stile in a pipeline, including the failure above, which you should decide about before your
+team meets it. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## Two jobs, not one
+
+<StileTwoPaths
+  paths={[
+    { title: "On a pull request", steps: ["Check only the changed files", "Print the findings", "Save nothing"], result: "Can block the merge" },
+    { title: "On main", steps: ["Scan the whole project", "Save or send the scores", "Limit saving to main"], result: "Ignores findings; builds the history" },
+  ]}
+  caption="The pull request job protects new code. The main job measures all of it."
+/>
+
+Mixing them goes wrong both ways. A full scan that blocks merges fails everyone on day one:
+the demo shop had five old findings before anyone opened a pull request. And a changed-files
+scan is no use as history, because its scores cover only those files. Stile saves nothing in
+that mode, on purpose.
+
+## The pull request job
+
+```yaml
+on: pull_request
+jobs:
+  stile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx --no-install stile scan --changed origin/${{ github.base_ref }} --fail-on error
+```
+
+This is the workflow from Stile's docs. I ran its commands in a clean Node 22 container, from
+a fresh clone, rather than on GitHub itself.
+
+Token findings are only warnings by default, so I set them to errors first (more on that below).
+Then a new page with a made-up red failed, with exit code 1:
+
+```text
+src/pages/Refund.tsx
+  7:25     error  tokens  Hardcoded color "#dc2626"; no token has this value
+```
+
+After switching to a token, the same command passed.
+
+## Four settings that matter
+
+**Severity.** Token findings are warnings by default, so `--fail-on error` lets them through.
+On the demo's five findings, the default setup exits 0. To block them:
+
+```js
+rules: {
+  tokens: { severity: "error" },
+},
+```
+
+**Git history.** `--changed` compares with the base branch, so it needs that branch. With a
+shallow clone the job fails with `fatal: bad revision 'origin/main'`. That's what
+`fetch-depth: 0` is for.
+
+**The base branch.** `github.base_ref` is the branch the pull request targets, so a pull
+request into a release branch is compared with the release branch.
+
+**Branch names.** A pipeline often checks out a commit, not a branch. If you limit saving to
+`main`, Stile then says `branch unknown is not one of main` and skips it. It reads the name
+from `CI_COMMIT_BRANCH` (GitLab) or `BRANCH_NAME` (Jenkins) if one is set.
+
+## Old problems in a touched file
+
+Back to the one-word change. Stile checks changed *files*, not changed *lines*, so old
+findings come along. You have three honest options:
+
+- **Fix as you go.** Every touched file gets cleaned. It works when files have a few findings
+  each, and it's miserable when they have fifty.
+- **Warn first.** Keep tokens as a warning, and make an error only of things that no longer
+  appear in your code, such as a library you've already removed. This is where I'd start. A
+  library you're still removing would fail anyone who edits an old page.
+- **Clean, then lock.** Fix the project a folder at a time, and turn on errors for each one as
+  it's finished.
+
+Severity is set per config, so locking one folder takes a second config and a second CI step:
+
+```js
+// stile.locked.config.js
+const base = require("./stile.config.js");
+
+module.exports = {
+  ...base,
+  include: ["src/checkout/**/*"],
+  rules: { ...base.rules, tokens: { severity: "error" } },
+  reporters: ["terminal"],
+};
+```
+
+```sh
+npx --no-install stile scan -c stile.locked.config.js --fail-on error
+```
+
+That's for a CommonJS project; an ES module needs `import` and `export default`.
+
+What I wouldn't do is exclude the old files. They'd vanish from the scores too.
+
+## The main job
+
+On `main`, run a full scan with no `--fail-on`:
+
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  stile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx --no-install stile scan
+        env:
+          STILE_TOKEN: ${{ secrets.STILE_TOKEN }}
+```
+
+A hosted runner is thrown away after the job, and `.stile/stile.db` goes with it. To keep a
+history, send each scan to Stile's own server with the `http` reporter. A later post in this
+series shows how to start that server. (There's also a reporter for S3, which I haven't tested.)
+
+```js
+["http", {
+  url: "https://stile.example.com",
+  token: process.env.STILE_TOKEN,
+  branches: ["main"],
+}],
+```
+
+I haven't run this job on GitHub. Findings won't fail it, but a server it can't reach will. That's useful: you notice the
+gap in the history on the day it starts.
+
+## What this won't catch
+
+A pull request can pass by changing the rules: adding a token, lowering a severity or editing
+the config. Ask for a design system owner's review on `stile.config.js` and `tokens.json`.
+And a linter in the editor is still faster feedback for a single hardcoded colour. The
+pipeline is the backstop.
+
+## Roll it out in this order
+
+1. Run it for a week without `--fail-on`, and read what it says.
+2. Turn on `--fail-on error` with only a few rules set to error.
+3. Decide what happens with old findings, and write that down where people will hit it.
+4. Raise tokens to error when most touched files pass.
+
+Next: the same check, run by a coding agent before you ever see the diff.

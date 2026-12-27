@@ -1,0 +1,94 @@
+---
+/** A small table for the Stile posts. Text in `backticks` becomes code. */
+interface Props {
+  head: string[];
+  rows: string[][];
+  caption: string;
+}
+const { head, rows, caption } = Astro.props;
+const parts = (text: string) => text.split("`");
+---
+
+<figure class="facts">
+  <table>
+      <thead>
+        <tr>{head.map((cell) => <th scope="col">{cell}</th>)}</tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            {row.map((cell, i) => {
+              const content = parts(cell).map((part, n) => (n % 2 ? <code>{part}</code> : part));
+              return i === 0 ? <th scope="row">{content}</th> : <td data-label={head[i]}>{content}</td>;
+            })}
+          </tr>
+        ))}
+      </tbody>
+  </table>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+  .facts {
+    margin: 2rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+  th,
+  td {
+    padding: 0.6rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+    color: rgba(255, 255, 255, 0.75);
+    font-weight: 400;
+  }
+  thead th,
+  tbody th {
+    color: #e7e7ee;
+    font-weight: 500;
+  }
+  tbody tr {
+    border-top: 1px solid var(--color-line);
+  }
+  .facts code {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  figcaption {
+    margin-top: 1rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-width: 639px) {
+    thead {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+    tbody tr,
+    tbody th,
+    tbody td {
+      display: block;
+    }
+    tbody tr {
+      padding: 0.75rem 0;
+    }
+    tbody th,
+    tbody td {
+      padding: 0.2rem 0;
+    }
+    td::before {
+      content: attr(data-label) ": ";
+      color: rgba(255, 255, 255, 0.6);
+    }
+  }
+</style>

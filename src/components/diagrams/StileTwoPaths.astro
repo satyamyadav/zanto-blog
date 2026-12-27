@@ -1,0 +1,87 @@
+---
+/** Two ordered paths side by side, each with a result. */
+interface Props {
+  paths: { title: string; steps: string[]; result: string; good?: boolean }[];
+  caption: string;
+}
+const { paths, caption } = Astro.props;
+---
+
+<figure class="paths">
+  <div class="grid">
+    {paths.map(({ title, steps, result, good }) => (
+      <section>
+        <p class="title">{title}</p>
+        <ol>{steps.map((step) => <li>{step}</li>)}</ol>
+        <p class:list={["result", good === true && "good", good === false && "bad"]}>{result}</p>
+      </section>
+    ))}
+  </div>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+  .paths {
+    margin: 2rem 0;
+    padding: 1.5rem 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    padding: 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-ink-2);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .paths p {
+    margin: 0;
+  }
+  .paths .title {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #e7e7ee;
+  }
+  ol {
+    margin: 0.75rem 0;
+    padding-left: 1.1rem;
+    list-style: decimal;
+    color: rgba(255, 255, 255, 0.7);
+  }
+  li {
+    margin: 0.3rem 0;
+  }
+  .paths .result {
+    margin-top: auto;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-line);
+    color: #e7e7ee;
+  }
+  .paths .good {
+    color: var(--color-accent-2);
+  }
+  .paths .bad {
+    color: #fb7185;
+  }
+  figcaption {
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-width: 639px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

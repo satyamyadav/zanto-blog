@@ -1,0 +1,125 @@
+---
+title: "Tracking design system adoption without fooling yourself"
+description: "A good refactor cut a demo's adoption score by 26 points. How to keep a history with Stile, and how to read it when the number moves."
+date: 2026-12-27
+tags: ["stile", "design-systems", "metrics"]
+draft: true
+---
+
+import StileScoresByScan from "../../components/diagrams/StileScoresByScan.astro";
+
+Ten forms in a demo app each had their own save button, using the design system's `Button`.
+I tidied that up: one shared `SaveButton`, built from the same `Button`, used by all ten.
+
+Adoption fell from 97% to 71%.
+
+Then I tried something worse. I replaced all ten with a raw `<button>`, which ignores the
+design system completely. Adoption came out at 96%.
+
+<StileScoresByScan
+  scans={["Button in each form", "Shared SaveButton", "Raw button tags"]}
+  rows={[
+    { name: "Adoption", values: [97, 71, 96] },
+    { name: "Overall", values: [72, 59, 71] },
+  ]}
+  caption="The same ten forms, three ways. The tidiest version scores worst."
+/>
+
+**A tracked number tells you that something changed. It doesn't tell you whether it got
+better.** This post, the fourth in the [Stile](https://github.com/satyamyadav/stile) series,
+covers how to keep the history, and how to read it. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## Why the score moved
+
+Adoption is design system component uses, divided by all component uses. `SaveButton` is a
+component the project wrote, so ten uses of it count as ten custom ones, and the design
+system's `Button` is now used once.
+
+Raw HTML isn't a component, so the ten `<button>` tags aren't in the sum at all.
+
+Both have a fix, once you know:
+
+- **Approve the shared component.** If `SaveButton` is a blessed building block, add its
+  folder: `packages: ["@acme/ui", "./src/shared"]`. Adoption went back to 97%, and the
+  report shows each source's share, so it isn't hidden.
+- **Ban the raw tag.** A [`pattern` rule](https://satyamyadav.github.io/stile/rules) for
+  `<button` reports each one. It lowers compliance, not adoption.
+
+## Keep a history
+
+If you set Stile up with `init`, every full scan is already saved to a file,
+`.stile/stile.db`. To see it:
+
+```sh
+npx --no-install stile report      # one HTML file, with a trend
+npx --no-install stile dashboard   # charts in the browser
+```
+
+The report is easy to attach or send. The dashboard is for looking around on your own
+machine. It runs on macOS and recent Linux (such as Ubuntu 24.04 or Debian 13), and you sign in
+with the details it prints. The first start downloads
+[Shaper](https://github.com/taleshape-com/shaper), a separate open-source program of about
+130 MB that draws the charts.
+
+![Stile's local dashboard with four charts for a demo shop: overall score, adoption, token coverage and compliance, all rising between 14 November and 26 December 2026. Token coverage stays under 10% for four weeks, then jumps.](/stile/local-dashboard.png)
+
+This is a demo app: seven real scans of it, which I dated a week apart to show a trend. Look
+at the bottom left. Adoption climbed steadily while token use sat below 10% for four weeks.
+One headline number would have hidden that.
+
+## Three ways to spoil the history
+
+**Scanning a feature branch.** The trend keeps the latest scan of each day, whatever branch
+it came from. I scanned `main`, then a branch, and the branch's 69% replaced `main`'s 63%.
+Limit what gets saved:
+
+```js
+["store", { file: ".stile/stile.db", branches: ["main"] }],
+```
+
+On another branch, the scan now says it skipped the store. Branch scans you've already saved
+stay in the history.
+
+**Changing the scoring.** I raised the weight of adoption without touching the code, and the
+overall score went from 71% to 88%. If you must change weights, tell people the date.
+
+**Changing what counts.** A new entry in `packages` or `ignore` moves the score too, as it
+did above. Treat the config like code: review changes to it, and say why.
+
+A check that's worth doing before you celebrate any jump: did the app change, or did
+`stile.config.js`?
+
+## What to report
+
+When someone asks how adoption is going, I'd give them four things:
+
+1. **The direction** of adoption and token use, side by side, for the last few months.
+2. **The most used custom components.** They're in the report's component table. Each is
+   either a gap in the design system or something to approve.
+3. **The values people keep typing by hand.** A value that keeps coming back with "no token has
+   this value" may be a token you're missing.
+4. **What changed in the config**, if anything did.
+
+The report lists findings by file, not by how often they appear. This counts them, from the
+JSON file that a scan with `init`'s config writes:
+
+```sh
+node -p '
+  Object.entries(Object.groupBy(require("./stile-report.json").findings, f => f.message))
+    .map(([m, f]) => f.length + "  " + m)
+    .sort((a, b) => parseInt(b) - parseInt(a))
+    .slice(0, 10).join("\n")
+'
+```
+
+And one thing I'd leave out: a target like "90% by June". The quickest way there is to delete
+custom components in favour of raw HTML, and you've just seen what that does.
+
+## What a history can't show
+
+Stile counts uses in code. A button on a forgotten settings page weighs the same as the one
+on checkout, and it can't see traffic. The history file also lives on one machine, so a CI job
+needs somewhere to send it. The next post covers that.
+
+Next: putting the check in pull requests, so the number has a reason to move.

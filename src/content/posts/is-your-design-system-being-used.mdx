@@ -1,0 +1,204 @@
+---
+title: "A screen can look right and still ignore your design system"
+description: "Why looking at the product won't tell you whether your design system is being used, what a scan of the code can tell you, and where its scores mislead."
+date: 2026-12-27
+tags: ["stile", "design-systems", "frontend"]
+draft: true
+---
+
+import MatchedVsConnected from "../../components/diagrams/MatchedVsConnected.astro";
+import StileScoresByScan from "../../components/diagrams/StileScoresByScan.astro";
+
+{/* STORY (Satyam): 2 to 4 sentences on when you needed this number, what you tried, and why the answer wasn't good enough. The post works without it. */}
+
+The pay button on a checkout page is blue. It's the right blue, the one in the
+design system. In the code, it looks like this:
+
+```tsx
+export const PayButton = () => (
+  <button style={{ background: "#2563eb", borderRadius: 6 }}>Pay now</button>
+);
+```
+
+The design system has a token with exactly that value, `color.primary`. The button
+doesn't use it. Nothing looks wrong, so nobody notices until the brand colour changes.
+
+<MatchedVsConnected />
+
+So when someone asks how much of the product uses the design system, looking at the
+product can't answer it. **Matching the design system and being connected to it are
+different things, and a screen that looks right can't show you which one you have.**
+
+This is the first post in a series about [Stile](https://github.com/satyamyadav/stile),
+an open-source command-line tool I'm building to measure that. It reads React code out
+of the box, and it's built to be extended to more. It's available on npm, and it's
+young: version 0.3.0.
+
+## What review and lint rules miss
+
+Code review can catch a hardcoded colour, and a lint rule can do it more reliably.
+If all you want is to stop new ones, a lint rule in your editor is the better tool,
+because it speaks up while you type.
+
+But a lint rule answers "is this line all right?" The person who owns a design system
+gets asked something else: how much of the product uses it, and is that better than
+three months ago? That takes a count of everything, including the uses that are fine,
+and a record of past counts.
+
+## What a scan sees
+
+I put that button in a small demo app, with a four-component design system and three
+tokens, and scanned it. Stile reads the source without running it:
+
+```text
+src/pages/Checkout.tsx
+  6:26  warn  tokens  Hardcoded color "#1d4ed8"; no token has this value
+  6:46  warn  tokens  Hardcoded fontSize "14"; use token fontSize.body
+
+src/pages/PayButton.tsx
+  2:33  warn  tokens  Hardcoded color "#2563eb"; use token color.primary
+  2:57  warn  tokens  Hardcoded radius "6"; use token radius.md
+
+Scores
+  Adoption:   80%
+  Tokens:     0%
+  Compliance: 67%
+  Overall:    53%
+```
+
+- **Adoption** is the share of component uses that come from the design system: four
+  out of five here.
+- **Tokens** is the share of checked style values that come from tokens: none of the
+  four.
+- **Compliance** drops with each finding in a file, including any rules you add, such
+  as a banned import.
+
+Adoption alone would make this app look healthy. The token score says that none of the
+values it checked would follow a change to the design system.
+
+## The same button after a rebrand
+
+Then I did the rebrand: I changed `color.primary` to purple, left the app alone, and
+scanned again. One line was different:
+
+```text
+  2:33  warn  tokens  Hardcoded color "#2563eb"; no token has this value
+```
+
+Before the change, Stile could name the token this button should have used. Afterwards,
+the old blue matches nothing, and it's one more unknown colour that someone has to
+investigate. The connection was easiest to repair while the value was still right,
+which is exactly when nobody could see a problem.
+
+For the third scan I went back to the original blue and connected the button, with
+`var(--color-primary)` in place of the typed value. Here are all three:
+
+<StileScoresByScan />
+
+**No score noticed the rebrand.** The button was hardcoded before and hardcoded after,
+so there was nothing new to count. The score tells you how exposed you are to a change
+like this. It doesn't tell you that one has happened.
+
+Connecting the button is what moved the numbers: one style value in four now comes from
+a token. When I made the token purple again, that button had no colour finding.
+
+## Where the numbers mislead
+
+I'd rather you know these before you put a score on a slide.
+
+**A matching value isn't proof of intent.** The `14` in the findings is on the page
+heading. It equals `fontSize.body`, so that's the token Stile suggests, but a heading
+probably shouldn't use the body size. It compares values. A person has to decide what
+was meant.
+
+**"No token has this value" has two explanations.** Someone may have picked a stray blue,
+or the design system may be missing one that people need. If the same value keeps
+turning up, ask before you ban it.
+
+**Plain HTML is invisible to adoption.** I added three raw `<button>` elements to the
+page, and adoption stayed at 80%, because it compares components with components. If raw
+buttons are your problem, you need a rule that bans them. If the design system is in the
+same repo, that rule will flag its own `<button>` too.
+
+**100% adoption isn't the goal.** The fifth component in the demo is `PayButton` itself.
+Every product needs components of its own, and each use of one lowers the score.
+
+**The overall score is a choice of weights.** By default it's half adoption, 30% tokens
+and 20% compliance. You can change that, but then you can't compare new scans with old
+ones.
+
+## Watch the direction, not the number
+
+For all those reasons, I care more about where a score is heading than what it is. A 53%
+that was 40% in the autumn is a good story. A 53% on its own isn't much of one.
+
+Stile saves each full scan, and its report draws the history:
+
+![Line chart from a Stile report. Over eight scans, overall rises from about 27% to 88%, adoption from 48% to 90%, token coverage from 10% to 89% and compliance from 0% to 84%.](/stile/report-trend.png)
+
+This one is from the [live example](https://satyamyadav.github.io/stile/example), a demo
+app whose scans are dated a week apart to show a trend. Look at the left edge: adoption
+starts near 50% while token coverage, the report's name for the tokens score, starts
+near 10%. Neither number would have told you about the other.
+
+## React today, and what it takes to add Vue
+
+Out of the box, Stile reads JavaScript and TypeScript, with or without JSX. For token
+use, it also reads stylesheets (CSS, SCSS, Sass and Less) and Tailwind class names. Vue,
+Svelte and Angular templates aren't built in.
+
+They don't need a different tool, though. A scan is a chain of parts you can replace: a
+**loader** turns a file into data, **rules** check that data, and **reporters** send the
+results somewhere. The rules work on what the loader returns, not on a file format, so a
+new kind of file can often be added without changing Stile.
+
+To see if that holds up, I rebuilt the demo in Vue and wrote a loader that turns a `.vue`
+template into the syntax tree the rules already understand. Connecting it takes one line
+of config:
+
+```js
+loaders: [{ test: /\.vue$/, use: "./loaders/vue.js" }],
+```
+
+It came to 57 lines, with no change to Stile. The built-in rules found the same four
+values, at their lines in the `.vue` files, and gave the same 80% adoption and 0% tokens.
+
+That's a prototype, not Vue support. It handles `<script setup>` and inline styles, but not
+components registered globally, and it ignores `<style>` blocks without a warning. Those are
+the harder part: a loader returns one kind of data per file, and a `.vue` file holds two.
+Until that's solved, don't trust a Vue token score.
+
+Angular would take more work, because its templates name components by selector. A loader
+would have to work out which class each selector belongs to, and I haven't tried it.
+
+## When to use something else
+
+Stile doesn't look at the rendered page, and it doesn't analyse which props people pass.
+
+If you need Vue or Angular support today, look at [Scout](https://github.com/scoutui/scout), which is
+self-hosted and also tracks props and migrations. [Omlet](https://omlet.dev/) covers
+React components and props, with a dashboard and a VS Code extension. Stile's focus is
+counting token use next to component use, and naming the token to switch to.
+
+## Try it on one project
+
+You need Node.js 22.13 or later:
+
+```sh
+npm install -D @stile/cli
+npx --no-install stile init
+npx --no-install stile scan
+npx --no-install stile report
+```
+
+`init` guesses where your design system and tokens are, so check the config it writes
+before you believe any score. If it can't find the design system, it writes a
+placeholder, and adoption reads 0% until you set `designSystem.packages`. Results stay
+on your machine unless you configure somewhere to send them.
+
+You can also test the idea without any tool. Change your primary colour token to
+something ugly on a branch, open the product, and look for the old colour. Anything
+still wearing it matched your design system without being connected to it.
+
+If you try Stile on a real project, I'd like to hear which findings are wrong. Open an
+[issue](https://github.com/satyamyadav/stile/issues) and tell me.

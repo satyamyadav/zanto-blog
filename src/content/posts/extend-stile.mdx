@@ -1,0 +1,156 @@
+---
+title: "Teaching Stile something it doesn't know"
+description: "Raw buttons are invisible to an adoption score. A 24-line rule finds them. When to extend Stile, when not to, and how rules and loaders fit together."
+date: 2026-12-27
+tags: ["stile", "design-systems", "tooling"]
+draft: true
+---
+
+import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
+
+This series keeps running into the same gap: a raw `<button>` doesn't lower adoption, because
+[Stile](https://github.com/satyamyadav/stile) compares components with components. I added
+a hundred of them to a demo app, and its adoption stayed at 86%.
+
+I could wait for a feature. Or I could write 24 lines.
+
+**A measuring tool should let you add the thing your team argues about**, because no tool ships
+with it. This is the last post in the series: how to add your own checks, and when you
+shouldn't. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## The parts you can replace
+
+<StileScanFlow
+  steps={[
+    { name: "Loader", detail: "Turns a file into data", setting: "loaders" },
+    { name: "Rule", detail: "Checks the data, reports findings", setting: "rules" },
+    { name: "Score", detail: "Turns findings into numbers", setting: "scoring" },
+    { name: "Reporter", detail: "Sends the results somewhere", setting: "reporters" },
+  ]}
+  caption="Each step of a scan is named in the config, and each can be yours."
+/>
+
+Rules and loaders are CommonJS modules, named in the config by path or package. You don't need
+to fork anything. If your `package.json` says `"type": "module"`, end the file name in `.cjs`.
+
+## First, try not to write code
+
+The built-in `pattern` rule bans an import, a prop or a piece of text:
+
+```js
+pattern: [
+  { id: "raw-button", text: "<button", message: "Use Button from @acme/ui" },
+],
+```
+
+If that's enough, stop here. It's one line, and anyone can read it.
+
+It stops being enough when you want one check for many elements, each with its own
+replacement, or when plain text matching isn't precise enough.
+
+## A rule of your own
+
+This one takes a list of HTML elements and what to use instead:
+
+```js
+// rules/prefer-ds.js
+// Use the TypeScript that Stile parsed the file with, not the project's own
+const ts = require(require.resolve("typescript", {
+  paths: [require.resolve("@stile/cli/package.json")],
+}));
+
+module.exports = {
+  name: "prefer-ds",
+  apiVersion: 1,
+  accepts: ["ts-ast"],
+  checks: true,
+  validate: (options) => (options.elements ? [] : ['"elements" is required']),
+  run({ input, report }, { elements }) {
+    const source = input.data;
+    const visit = (node) => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const use = elements[node.tagName.getText(source)];
+        if (use) {
+          const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
+          report({ message: `Raw <${node.tagName.getText(source)}>; use ${use}`, line: line + 1, column: character + 1 });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  },
+};
+```
+
+Name it in the config, with its options:
+
+```js
+rules: {
+  "./rules/prefer-ds.js": { elements: { button: "Button", input: "Input", h1: "Text" } },
+},
+```
+
+On the demo shop it found two:
+
+```text
+src/pages/Checkout.tsx
+  7:5      warn   prefer-ds  Raw <h1>; use Text
+
+src/pages/PayButton.tsx
+  2:3      warn   prefer-ds  Raw <button>; use Button
+```
+
+A few details carry most of the weight:
+
+- **The first lines matter more than they look.** With a plain `require("typescript")`, the
+  rule gets your project's version. On TypeScript 7 the scan failed, and on 5.4 the rule found
+  nothing and said nothing. So try a new rule on a file you know should fail.
+- `accepts: ["ts-ast"]` asks for the parsed code, so a `<button>` in a comment doesn't match.
+- `checks: true` makes the findings count towards compliance, which went from 75% to 65%.
+  Adoption stayed at 86%: it's still a count of components.
+- `validate` catches a broken config before the scan. With no `elements`, `stile validate`
+  says `"elements" is required`.
+
+It isn't perfect. If your design system lives in the scanned folder, its own `<button>` will be
+reported too. Take `file` from the first argument of `run`, and start with
+`if (file.path.startsWith("src/ui/")) return;`. Adding the folder to `exclude` works too, but
+it also drops the folder's token findings.
+
+## A loader, for files Stile can't read
+
+A rule checks data. A **loader** decides which files become data. That's how you'd add Vue: in
+[the first post](/posts/is-your-design-system-being-used/), I used a 57-line loader that turns a
+`.vue` template into the same syntax tree that React files produce, and the built-in rules
+worked on it unchanged.
+
+Two things make a loader useful rather than just clever:
+
+- **Return a kind the rules already accept.** Then you get every existing rule for free.
+- **Return a `sourceMap`.** Otherwise findings point at lines in your converted code, not in
+  the file people open.
+
+The TypeScript warning above applies to loaders that parse code, too. And one limit isn't yours
+to fix: a loader returns one kind of data per file, while a `.vue` file holds a template and
+styles. My prototype ignored `<style>` blocks. Expect the first version to be quick and
+the edge cases to be most of the work.
+
+## When not to extend
+
+- **ESLint already has the rule.** Use it. It shows up in the editor, and it has years of edge
+  cases behind it. Write a Stile rule when you want the count over time.
+- **Only one person wants it.** A rule nobody agreed to is noise with a config file.
+- **You wouldn't review it.** An extension is code that runs on every machine and in CI. That
+  goes for ones you install, too.
+
+Also expect some upkeep. Stile is at 0.3.0. Extensions declare `apiVersion: 1`, but a young
+tool can still change.
+
+## Where the series ends up
+
+Nine posts, and one idea underneath them: looking right and being connected are different
+things, and you can only see the difference in the code.
+
+If you do one thing, do the first scan, and check it before you believe it. If you write a rule
+that other teams would want, or a loader for the framework you use,
+[I'd like to hear about it](https://github.com/satyamyadav/stile/issues).

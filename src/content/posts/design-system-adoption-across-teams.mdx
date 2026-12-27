@@ -1,0 +1,151 @@
+---
+title: "One view of design system adoption across many teams"
+description: "An 83% total hid a project at 67%. How to collect Stile scans from many projects or a monorepo, and how to read them without making a league table."
+date: 2026-12-27
+tags: ["stile", "design-systems", "infrastructure"]
+draft: true
+---
+
+import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
+
+Three demo projects share a design system. Together, their adoption is 83.3%.
+
+![Top of Stile's Grafana overview for three demo projects. Adoption for all selected is 83.3%, token coverage 65%, compliance 94.4%. Below, a table of the latest scan per project: admin has 66.7% adoption, storefront 94.7% and support 85.7%.](/stile/teams-overview.png)
+
+The row that matters is `admin`, at 66.7%. If I'd reported only the total, nobody would have
+asked about it.
+
+**With many projects, the total is the least useful number on the page.** This is the seventh
+post in the [Stile](https://github.com/satyamyadav/stile) series: how to get every project
+into one view, and what to do with it. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## Do you need a server?
+
+Not for one project. The report and dashboard from
+[the tracking post](/posts/track-design-system-adoption/) are enough.
+
+Not always for a monorepo, either. One config at the root gives one score. But the same trap
+applies: a demo monorepo scored 57% as a whole, while its `web` app was at 100% and `admin`
+at 25%. For a score per app, put a small config in each one:
+
+```js
+// apps/web/stile.config.js
+module.exports = {
+  project: "web",
+  extends: ["@stile/preset-react"],
+  designSystem: { packages: ["../../packages/ui"] },
+  tokens: "../../tokens.json", // wherever your token file is
+  reporters: ["terminal", ["store", { file: ".stile/stile.db" }]],
+};
+```
+
+A server is worth running when projects live in different repos, or when CI needs somewhere to
+send its history.
+
+## What you'd be running
+
+<StileScanFlow
+  steps={[
+    { name: "Each project", detail: "Scans in CI, sends the result", setting: "http reporter" },
+    { name: "Ingester", detail: "Checks a token, accepts reports", setting: "port 3001" },
+    { name: "ClickHouse", detail: "Stores every scan", setting: "port 8123" },
+    { name: "Grafana", detail: "Ready-made dashboards", setting: "port 3000" },
+  ]}
+  caption="The team server: three containers on a machine you run, with their default ports."
+/>
+
+With Docker running:
+
+```sh
+npx --no-install stile server up
+```
+
+This creates the passwords and a token, and starts all three. With the images already
+downloaded, it took about 20 seconds on my laptop. Grafana is then at
+`http://127.0.0.1:3000`; the user is `admin`, and the password is `GRAFANA_ADMIN_PASSWORD` in
+`~/.stile/server/.env`. Projects need the token to send their scans:
+
+```sh
+export STILE_TOKEN=$(npx --no-install stile server token)
+```
+
+That's a base setup. It listens on `127.0.0.1` only, without TLS. To share it, you need to put
+a proxy with TLS in front, hand the token out through your CI's secrets, and back up the
+database. That's real upkeep, and it's yours.
+
+## Share the rules, not a copy of them
+
+Projects are only comparable if they count the same things. Put the shared settings in one
+preset package:
+
+```js
+// @acme/stile-preset
+module.exports = {
+  designSystem: { packages: ["@acme/ui"] },
+  rules: { dependency: { track: ["react", "@acme/ui"] } },
+  reporters: ["terminal", ["store", { file: ".stile/stile.db" }]],
+};
+```
+
+Each project then needs only its own name, and its tokens if they differ:
+
+```js
+module.exports = {
+  project: "storefront",
+  extends: ["@stile/preset-react", "@acme/stile-preset"],
+  tokens: "./tokens.json",
+};
+```
+
+Give every project a different `project` name. Scans are grouped by it. These files use
+`module.exports`; in a project with `"type": "module"`, write the config with
+`export default` instead.
+
+**If a project already has a config from `init`, delete its `reporters`, `rules` and
+`designSystem` sections.** A project's own settings win over the preset's. With its old
+`reporters` still there, a scan passes and sends nothing to the server. In 0.3.0 it doesn't
+warn you either.
+
+Once the server is up, add it to the preset's `reporters`:
+
+```js
+["http", {
+  url: "https://stile.example.com", // http://127.0.0.1:3001 for a local try
+  token: process.env.STILE_TOKEN,
+  branches: ["main"],
+}],
+```
+
+## When sending fails
+
+By default, a scan fails if the server can't be reached. Adding `optional: true` to the
+reporter lets it pass instead. With the server switched off, the demo scan retried for about
+four seconds, printed a warning and exited 0.
+
+It does the same for a wrong token, though: `401 (Unauthorized)` in the log, and a green
+build. So a project can drop off the dashboard with nobody noticing. I'd use `optional` on
+people's machines, and leave it off for the job on `main`. In the shared preset, that's
+`optional: !process.env.CI`.
+
+## Read it without a league table
+
+- **Look at each project's direction first.** A project going from 40% to 60% is doing better
+  than one sitting at 85%.
+- **Ask what the low ones need.** In a real product, an admin tool at 67% may be missing a
+  data table that the design system never built.
+- **Check versions next to scores.** The `dependency` rule records which version of the
+  design system each project uses. An old version can explain a lot.
+- **Know how the total is built.** Bigger projects weigh more: the 83.3% is all design system
+  uses divided by all component uses.
+
+The dashboards show each project's newest scan, whatever branch it came from. That's why the
+server entry has `branches: ["main"]`.
+
+## What to do first
+
+Start with two projects, the shared preset and no server. Run `stile report` in each, compare
+the two by hand, and see if the numbers lead to a useful conversation. If they do, the server saves you the
+copying. If they don't, it won't help.
+
+Next: using the same data to finish a migration.

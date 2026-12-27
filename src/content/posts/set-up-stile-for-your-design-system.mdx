@@ -1,0 +1,123 @@
+---
+title: "Setting up Stile for the design system you have"
+description: "What to put in the config for a component library, shadcn/ui, a company package or two systems at once, and what each choice does to the score."
+date: 2026-12-27
+tags: ["stile", "design-systems", "react"]
+draft: true
+---
+
+import StileTable from "../../components/diagrams/StileTable.astro";
+
+I set up a small MUI demo with one hardcoded colour and one hardcoded radius. Stile scored
+its adoption at 100%.
+
+That's correct, and it says very little. Every component came from MUI, so there was nothing
+else for adoption to count. The token score, 50%, was the one that showed the problem.
+
+**The same score means different things for different kinds of design system.** So before you
+compare numbers, get the setting right for the kind you have. This is the third post in the
+[Stile](https://github.com/satyamyadav/stile) series; if you haven't run a scan yet, start
+with [your first scan](/posts/your-first-stile-scan/).
+
+## Name what your code imports
+
+`designSystem.packages` answers one question: when a file imports a component, which
+sources count as the design system?
+
+<StileTable
+  head={["You have", "Set packages to", "Tokens come from"]}
+  rows={[
+    ["A library (MUI, Ant Design, Chakra)", '`["@mui"]`, `["antd"]` or `["@chakra-ui"]`', "The theme in your code"],
+    ["shadcn/ui, or a folder in the repo", '`["./src/components/ui"]`', "CSS variables, Tailwind theme"],
+    ["A company package", '`["@acme/ui"]`', "CSS variables in the app, or a file you write"],
+    ["Two systems at once", '`["@acme/ui", "@mui"]`', "One token file for both"],
+  ]}
+  caption="The setting for each case. In the demos, init found the first two by itself."
+/>
+
+## A component library
+
+`init` found MUI in `package.json` and built the token file from the `createTheme` call:
+the palette, the font size, the radius and the spacing.
+
+It set the package to `"@mui"`, which covers everything under that name, **including icons**.
+In the demo, a search icon counted as a design system component. An app full of icons would
+get a flattering score. Narrowing the setting to `"@mui/material"` isn't the fix: the icon
+then counts as a component from another package, and adoption fell from 100% to 75%. Leave
+icons out instead:
+
+```js
+designSystem: {
+  packages: ["@mui"],
+  ignore: ["react", "react-dom", "react-router", "react-router-dom", "@mui/icons-material"],
+},
+```
+
+Add to the list `init` wrote; don't replace it. Without the two router entries, two `Link`s
+were enough to drop the demo from 100% to 60%.
+
+Then watch the token score. With a library, the real question usually isn't "do we use its
+Button?" but "do we follow our own theme?"
+
+Ant Design worked the same way in a second demo: tokens came from the `ConfigProvider`
+theme, and `token.colorPrimary` counted as using one. Stile's docs describe the same for
+Chakra, which I haven't tested.
+
+## shadcn/ui, or a folder in the repo
+
+With shadcn/ui the components are copied into your project, so the design system is a
+folder. `init` found `./src/components/ui`, followed the `@/` import alias, and read the
+colours and radii from the CSS variables.
+
+Two things surprised me:
+
+- **Icons pull the score down here.** `lucide-react` isn't part of the folder, so its icons
+  count as another package. Adding it to `ignore` moved adoption from 50% to 67%.
+- **Tailwind's own palette is a finding.** `text-blue-600` is reported as "no token has this
+  value", because it isn't one of your colours. `bg-primary` counts as a token.
+
+The folder's own files don't count towards adoption, but their style values are still
+checked against your tokens.
+
+## A company package
+
+This is the case `init` can't guess, because it has no way to know that `@acme/ui` is yours.
+Name it when you set up:
+
+```sh
+npx --no-install stile init -d @acme/ui
+```
+
+If you already have a config, change `packages` in it instead. `init` won't overwrite the file.
+
+`init` reads CSS variables in your app, but it doesn't look inside installed packages. If
+your tokens only ship in the package,
+[write the token file yourself](https://satyamyadav.github.io/stile/tokens).
+
+## Two systems at once
+
+Many products have two: the company package, and the library that was there before it. In
+the demo, `init` saw only MUI, so the company's own components counted against adoption,
+which came out at 33%. With both listed it was 83%, and the report split it:
+
+![Design systems table from the report. For the project "both", @acme/ui has a 50.0% share with 3 uses and @mui has 33.3% with 2 uses.](/stile/systems-share.png)
+
+That split is often more useful than the total. But list both only if both are welcome. If
+you're trying to leave MUI, leave it out, so that every screen you move raises the score.
+
+## Where this gets blurry
+
+- **Wrappers.** If your `Card` is a function that renders MUI's `Card`, it counts as your own
+  component, not the library's. `styled(Card)` still counts as MUI's.
+- **Comparing projects.** 90% on an MUI app and 90% on a company package aren't the same
+  achievement. Compare a project with its own past first.
+- **My demos are tiny.** They show how things are counted, not what a normal score looks like.
+
+## Decide it in this order
+
+1. What do your files import from? Put that in `packages`.
+2. What shouldn't count for or against you, such as icons and routers? Put that in `ignore`.
+3. Which systems do you want people to use? Leave the others out.
+4. Write the choice down next to the score, because a different choice is a different score.
+
+Next: keeping these numbers over time, and the refactor that made a better codebase score worse.

@@ -1,0 +1,104 @@
+---
+/** Four steps in a row, each with a short label. By default, what a Stile scan does. */
+interface Props {
+  steps?: { name: string; detail: string; setting: string }[];
+  caption?: string;
+}
+const {
+  steps = [
+  { name: "Read files", detail: "Parses code and styles", setting: "include" },
+  { name: "Sort components", detail: "Design system or not?", setting: "designSystem" },
+  { name: "Match values", detail: "Token or typed by hand?", setting: "tokens" },
+  { name: "Score and save", detail: "Terminal, report, history", setting: "scoring, reporters" },
+  ],
+  caption = "The four steps of a scan, with the config setting that controls each.",
+} = Astro.props;
+---
+
+<figure class="flow">
+  <ol>
+    {steps.map(({ name, detail, setting }) => (
+      <li>
+        <strong>{name}</strong>
+        <span>{detail}</span>
+        <code>{setting}</code>
+      </li>
+    ))}
+  </ol>
+  <figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+  .flow {
+    margin: 2rem 0;
+    padding: 1.5rem 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+  .flow ol {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .flow li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    padding: 0.85rem 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-ink-2);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  .flow li:not(:last-child)::after {
+    content: "→" / "";
+    position: absolute;
+    top: 50%;
+    right: -1.5rem;
+    width: 1.5rem;
+    text-align: center;
+    transform: translateY(-50%);
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .flow strong {
+    color: #e7e7ee;
+    font-weight: 500;
+  }
+  .flow span {
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .flow code {
+    margin-top: auto;
+    padding: 0;
+    background: none;
+    font-size: 0.75rem;
+    color: var(--color-accent-2);
+  }
+  .flow figcaption {
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-width: 639px) {
+    .flow ol {
+      grid-template-columns: 1fr;
+    }
+    .flow li:not(:last-child)::after {
+      content: "↓" / "";
+      top: auto;
+      bottom: -1.5rem;
+      right: 0;
+      width: 100%;
+      transform: none;
+    }
+  }
+</style>

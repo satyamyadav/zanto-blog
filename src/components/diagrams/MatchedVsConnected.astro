@@ -1,0 +1,142 @@
+---
+/**
+ * Two buttons that look the same until the token changes: one has the colour
+ * typed by hand, the other reads it from the token. Buttons are drawn in their
+ * real colours. Same layout on narrow screens, with tighter columns.
+ */
+const OLD = "#2563eb";
+const NEW = "#7c3aed";
+const description =
+  "Two pay buttons compared before and after a rebrand. " +
+  `While the token color.primary is ${OLD}, the button with the colour typed by hand and the button that uses the token are the same blue. ` +
+  `After color.primary changes to ${NEW}, the button that uses the token turns purple and the one typed by hand stays the old blue.`;
+---
+
+<figure class="matched">
+  <div class="grid" role="img" aria-label={description}>
+    <div class="corner"></div>
+    <div class="head">Typed by hand <code>"{OLD}"</code></div>
+    <div class="head">Uses the token <code>var(--color-primary)</code></div>
+
+    <div class="when">Today <small>color.primary is <span>{OLD}</span></small></div>
+    <div class="cell"><span class="pay" style={`background:${OLD}`}>Pay now</span></div>
+    <div class="cell"><span class="pay" style={`background:${OLD}`}>Pay now</span></div>
+
+    <div class="when">After a rebrand <small>color.primary is <span>{NEW}</span></small></div>
+    <div class="cell stale"><span class="pay" style={`background:${OLD}`}>Pay now</span><small>✗ still the old blue</small></div>
+    <div class="cell"><span class="pay" style={`background:${NEW}`}>Pay now</span><small>✓ follows the token</small></div>
+  </div>
+  <figcaption>
+    On today's screen the two buttons are identical. Only a change to the token
+    shows which one was connected to it.
+  </figcaption>
+</figure>
+
+<style>
+  .matched {
+    --bad: #f07186;
+    margin: 2rem 0;
+    padding: 1.5rem 1.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: rgba(18, 18, 26, 0.6);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem;
+    max-width: 38rem;
+    margin: 0 auto;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .head,
+  .when {
+    color: #e7e7ee;
+    font-weight: 500;
+  }
+  .head {
+    text-align: center;
+  }
+  .head code {
+    display: block;
+    margin-top: 0.15rem;
+    padding: 0;
+    background: none;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.75rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+  .when {
+    align-self: center;
+  }
+  .when small {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.6);
+  }
+  .when small span {
+    white-space: nowrap;
+  }
+  .cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 6rem;
+    padding: 0.75rem 0.5rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    background: var(--color-ink-2);
+  }
+  .cell small {
+    font-size: 0.75rem;
+    color: var(--color-accent-2);
+    text-align: center;
+  }
+  .stale {
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--bad) 60%, transparent);
+  }
+  .stale small {
+    color: var(--bad);
+  }
+  .pay {
+    padding: 0.55rem 1.25rem;
+    border-radius: 6px;
+    color: #fff;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  figcaption {
+    margin-top: 1.25rem;
+    font-size: 0.8125rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-align: center;
+    text-wrap: balance;
+  }
+  @media (max-width: 639px) {
+    .matched {
+      padding: 1.25rem 0.75rem;
+    }
+    .grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      font-size: 0.8125rem;
+    }
+    .corner {
+      display: none;
+    }
+    .when {
+      grid-column: 1 / -1;
+      margin-top: 0.5rem;
+    }
+    .when small {
+      display: inline;
+      margin-left: 0.35rem;
+    }
+  }
+</style>

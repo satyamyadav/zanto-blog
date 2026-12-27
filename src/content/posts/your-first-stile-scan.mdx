@@ -1,0 +1,188 @@
+---
+title: "Your first Stile scan, and how to trust it"
+description: "Set up Stile on a React project, spot the wrong setting that reads as 0% adoption, and check three things before you share a score."
+date: 2026-12-27
+tags: ["stile", "design-systems", "frontend"]
+draft: true
+---
+
+import StileScanFlow from "../../components/diagrams/StileScanFlow.astro";
+import StileScoresByScan from "../../components/diagrams/StileScoresByScan.astro";
+
+I set up [Stile](https://github.com/satyamyadav/stile) 0.3.0 on a small demo shop. The setup
+finished without an error, the config was reported as valid, and the first scan said the
+shop's adoption of its design system was 0%.
+
+The real answer was 86%. One line of config was wrong. `init` had asked for it in a single
+line of output, and neither `validate` nor the scan mentioned it again.
+
+**A first scan tests your config before it tests your code.** This post gets you from
+install to a score you can defend. It's the second in a series; the first,
+[A screen can look right and still ignore your design system](/posts/is-your-design-system-being-used/),
+covers why you'd want the score at all.
+
+## What a scan does
+
+<StileScanFlow />
+
+Stile reads your source files and doesn't run them. Two settings decide most of the
+result: which package or folder **is** your design system, and which values are your
+tokens. Get the first wrong and adoption is wrong. Leave out the second and there's no
+token score.
+
+## Run it
+
+You need Node.js 22.13 or later. In your project:
+
+```sh
+npm install -D @stile/cli
+npx --no-install stile init
+npx --no-install stile scan
+```
+
+Keep the `--no-install`. Without it, in a project that doesn't have Stile yet, `npx`
+can download an unrelated package called `stile`.
+
+If you already know your design system's package name, give it to `init` and skip the
+guess: `npx --no-install stile init -d @acme/ui`.
+
+`init` writes `stile.config.js` and tells you what it guessed. In the demo it said:
+
+```text
+Created stile.config.js
+Set "designSystem.packages" to your design system.
+Created tokens.json from src/styles/tokens.css. Check it over.
+```
+
+The second line is the important one, and it's easy to read past. `init` recognises common
+libraries such as MUI, Ant Design and Chakra, and folders such as `src/components/ui` that
+hold at least two component files. The demo uses a company package, `@acme/ui`, which it
+can't know about. So it wrote a placeholder:
+
+```js
+designSystem: {
+  packages: ["@your-org/design-system"],
+},
+```
+
+In 0.3.0, `stile validate` calls this config valid, because it is: it's a well-formed name for a
+package nobody uses. The scan then looks for that package, finds none of it, and reports
+0%.
+
+## Check 1: is your design system in the list?
+
+Don't start with the scores. Run `npx --no-install stile report`, open
+`stile-report.html`, and find the **Component usage** table:
+
+![Component usage table from the demo's first report. Stack, Text, Button and Input come from @acme/ui but are in the category other. Link is ignored and PayButton is custom.](/stile/usage-placeholder.png)
+
+Every component gets one of four categories:
+
+- **ds** comes from your design system.
+- **custom** is one the project wrote itself.
+- **other** comes from any other package.
+- **ignored** isn't counted, such as a router's `Link`.
+
+Adoption is the share of `ds` among everything that isn't ignored. Here the design
+system's own `Button` is listed as `other`, and nothing is `ds`. That's a config problem,
+not an adoption problem.
+
+The fix is one line:
+
+```js
+packages: ["@acme/ui"],
+```
+
+If your design system lives in the same repo, use its folder, such as `"./src/ui"`. A folder that doesn't
+exist stops the scan with an error. A misspelt package name doesn't; you get 0% again.
+
+## Check 2: are the tokens yours?
+
+`init` made `tokens.json` from the CSS variables it found. Open it and compare it with your
+design system. A missing token turns into findings that say "no token has this value", and
+they'll look like the app's fault.
+
+If `init` finds no tokens, the token score is `n/a` and the overall score is worked out
+from the other two. Removing the `tokens` setting moved the demo's overall score from
+63% to 83%, with no change to the code. So don't compare a project that has a token file
+with one that doesn't.
+
+`init` doesn't look inside installed packages. If your tokens ship in one,
+[write `tokens.json` yourself](https://satyamyadav.github.io/stile/tokens) and set
+`tokens: "./tokens.json"` in the config.
+
+## Check 3: do you agree with a few findings?
+
+With the package fixed, the demo has five findings:
+
+```text
+src/pages/Checkout.tsx
+  7:26     warn   tokens  Hardcoded color "#1d4ed8"; no token has this value
+
+src/pages/PayButton.tsx
+  2:33     warn   tokens  Hardcoded color "#2563eb"; use token color.primary
+  2:57     warn   tokens  Hardcoded radius "6"; use token radius.md
+
+src/styles/cart.css
+  1:18     warn   tokens  Hardcoded spacing "16px"; use token spacing.md
+  2:22     warn   tokens  Hardcoded color "#111827"; use token color.text
+```
+
+Open a few of these files and ask whether each finding is fair. Stile matches values, not
+intent: it can't tell a 16px that means `spacing.md` from a 16px that just happens to be
+16. If most of a sample looks wrong, go back to the tokens before you show anyone a number.
+
+I agreed with the last four, so I replaced those values with the tokens' CSS variables and
+scanned again. I left the first one, because someone has to decide whether that blue should
+be a token.
+
+<StileScoresByScan
+  scans={["Placeholder package", "Right package", "Four values fixed"]}
+  rows={[
+    { name: "Adoption", values: [0, 86, 86] },
+    { name: "Tokens", values: [17, 17, 83] },
+    { name: "Compliance", values: [75, 75, 95] },
+    { name: "Overall", values: [20, 63, 87] },
+  ]}
+  caption="Three scans of the demo shop. Only the third one follows a change to the app."
+/>
+
+The biggest jump in the overall score, 20% to 63%, came from fixing a setting. On a chart it
+would look like the best week the design system ever had.
+
+## Before you keep the history
+
+Every scan is saved in `.stile/stile.db`, including the wrong ones. Once the three checks
+pass, delete the `.stile` folder and scan again, so your history starts from a score you
+trust.
+
+Commit `stile.config.js` and `tokens.json`, and add the output to `.gitignore`:
+
+```text
+.stile/
+stile-report.json
+stile-report.html
+```
+
+## What this doesn't tell you
+
+The demo is tiny, so one component use moves its adoption by several points. Your numbers will
+move less, and your mistakes will be harder to see.
+
+A right config also doesn't make 86% good or bad. Stile counts components, so raw HTML like
+a plain `<button>` never lowers adoption. A component of your own usually does, even when
+it renders design system components. The exceptions are plain renames and `styled(Button)`,
+which still count as `ds`.
+
+## The short version
+
+1. Find your design system's components in the report. They should say `ds`.
+2. Compare `tokens.json` with your real tokens.
+3. Read a few findings and see if you agree.
+4. Delete the trial history, scan again, and call that your baseline.
+
+The first check applies to any adoption tool: before you believe a low number, make sure
+it was looking for the right thing.
+
+Next in the series: setting Stile up for the design system you have, whether that's a
+library, your own package or a folder in the repo.

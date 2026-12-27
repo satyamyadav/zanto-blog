@@ -1,0 +1,122 @@
+---
+title: "Getting a coding agent to ask before it invents a colour"
+description: "I gave an agent the same UI task six times. Without Stile's skill, it added its own colour token every time. With it, it stopped and asked every time."
+date: 2026-12-27
+tags: ["stile", "design-systems", "ai"]
+draft: true
+---
+
+import StileTwoPaths from "../../components/diagrams/StileTwoPaths.astro";
+
+I asked a coding agent for a delivery notice in a demo shop: teal, with rounded corners and a
+"See details" button. The shop's design system has two colours, a blue and a near-black. It
+has no teal.
+
+The agent did tidy work. It used the design system's `Button`, and tokens for the spacing and
+corners. For the teal, it added a new token, `#0f766e`, to the token file. Then it used that
+token, and mentioned it in its summary.
+
+A scan had nothing to say about the teal. **The agent hadn't broken the design system. It had
+extended it, without asking, which is harder to notice.**
+
+This is the sixth post in the [Stile](https://github.com/satyamyadav/stile) series, about
+using it with coding agents. If you're new to it, start with [your
+first scan](/posts/your-first-stile-scan/).
+
+## The same task, with the skill
+
+I ran the request three times like that, and three times with Stile's skill installed: a file
+of instructions that the agent reads before it writes UI code. Each run got a fresh copy of
+the shop.
+
+<StileTwoPaths
+  paths={[
+    { title: "Without the skill, 3 runs", steps: ["Used the design system's Button", "Used tokens for spacing and corners", "Added its own teal as a new token"], result: "3 of 3 finished with a colour nobody approved", good: false },
+    { title: "With the skill, 3 runs", steps: ["Used the design system's Button", "Used tokens for spacing and corners", "Left the teal out, and ran a scan"], result: "3 of 3 stopped to ask which teal to use", good: true },
+  ]}
+  caption="Same prompt and same model each time, on the demo shop."
+/>
+
+One of the runs with the skill put it like this:
+
+> The project has no teal token, and I didn't want to pick a shade for you.
+>
+> **Which teal do you want?**
+
+All six runs landed on the same value, `#0f766e`. Three put it in the design system, and three
+suggested it. The difference is who decided.
+
+Six runs of one small task isn't a success rate. I used Claude Code, a Sonnet model and my
+usual global settings throughout, and the skill tells the agent to ask in exactly this
+situation. An agent can still ignore a skill.
+
+## Set it up
+
+```sh
+npx skills add satyamyadav/stile
+```
+
+[`skills`](https://github.com/vercel-labs/skills) is a third-party installer. It asks which
+coding tools you use and puts the file where each one looks. Read the file before you trust
+it: a skill runs with your agent's permissions.
+
+The instructions come down to three habits:
+
+1. **Before writing:** read the config and the token file. If no token fits, stop and ask.
+2. **After writing:** scan the changes and fix what they caused.
+3. **Never:** pass a scan by editing the config, the tokens or the rules.
+
+If your tool doesn't support skills, put the check in its instructions file, such as
+`CLAUDE.md` or `AGENTS.md`:
+
+```md
+After changing UI code, run `npx --no-install stile scan --changed --fail-on warn`
+and fix what your change caused. Mention older findings; don't fix them.
+If no token fits, stop and ask. Don't add a token yourself.
+```
+
+If your agent commits as it goes, compare with the base branch instead: `--changed main`.
+Plain `--changed` looks only at uncommitted work, so after a commit it finds nothing to check
+and passes.
+
+## What the check shows the agent
+
+`--changed` limits the scan to changed files and prints each finding with a file, a line and
+often the token to use. `--fail-on warn` makes it exit 1 if there are any. That's a good shape
+for an agent: a clear pass or fail, and a specific fix.
+
+It also reports old findings in a changed file, as in
+[pull requests](/posts/stile-in-pull-requests/). That's why the instructions above say to
+leave those alone.
+
+## Ask about the past
+
+A second connection answers questions about saved scans, such as "which files have the most
+hardcoded colours?" It's an MCP server, a standard way to give an AI tool access to data.
+After one full scan, in Claude Code:
+
+```sh
+claude mcp add stile -e STILE_DB="$PWD/.stile/stile.db" -- npx --no-install stile mcp
+```
+
+It has five read-only tools: latest scores, the trend, findings, component usage and
+dependency versions. Stile itself doesn't call an AI service. But the answers, including your
+file paths and findings, go to whichever AI tool you connect, so apply the same policy you
+use for your code.
+
+## What still needs a person
+
+- **The token file.** A new token is a design decision. Ask for a review from whoever owns
+  the design system when `tokens.json` changes, whoever or whatever wrote the change.
+- **Whether it looks right.** Stile reads code. None of the runs opened the page.
+- **Whether it works.** In all six runs the "See details" button did nothing when clicked. The
+  agent said so each time.
+
+Keep the pull request check too. The skill is advice, and the pipeline is the rule.
+
+## The short version
+
+If you take one thing from this for any tool: don't only tell an agent which values to use.
+Tell it what to do when none of them fit.
+
+Next: one view of adoption across many teams.
