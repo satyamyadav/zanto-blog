@@ -172,15 +172,6 @@ Until that's solved, don't trust a Vue token score.
 Angular would take more work, because its templates name components by selector. A loader
 would have to work out which class each selector belongs to, and I haven't tried it.
 
-## When to use something else
-
-Stile doesn't look at the rendered page, and it doesn't analyse which props people pass.
-
-If you need Vue or Angular support today, look at [Scout](https://github.com/scoutui/scout), which is
-self-hosted and also tracks props and migrations. [Omlet](https://omlet.dev/) covers
-React components and props, with a dashboard and a VS Code extension. Stile's focus is
-counting token use next to component use, and naming the token to switch to.
-
 ## Try it on one project
 
 You need Node.js 22.13 or later:
@@ -196,6 +187,16 @@ npx --no-install stile report
 before you believe any score. If it can't find the design system, it writes a
 placeholder, and adoption reads 0% until you set `designSystem.packages`. Results stay
 on your machine unless you configure somewhere to send them.
+
+If you use a coding agent such as Claude Code or Codex, add Stile's skill too:
+
+```sh
+npx skills add satyamyadav/stile
+```
+
+It's a file of instructions that tells the agent to scan the UI code it writes, fix what it
+caused, and ask you when no token fits. [`skills`](https://github.com/vercel-labs/skills) is
+a third-party installer. Read the file before you trust it, because the agent will act on it.
 
 You can also test the idea without any tool. Change your primary colour token to
 something ugly on a branch, open the product, and look for the old colour. Anything
